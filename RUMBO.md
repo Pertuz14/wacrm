@@ -149,6 +149,14 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Archivos:** nuevo `src/lib/rumbo/comentario-dm.ts` (prueba en `mensajes-juntos.test.ts`). En
   `src/app/api/instagram/webhook/route.ts`: 1 import y 1 línea en `handleComment` (marcada).
 
+### 17. Respaldo: el usuario de solo lectura también lee las tareas y la lista de archivos (30-nov-2026, solo base)
+- **Qué cambió:** con el «sí» de Gabriel, al usuario `respaldo_lectura` (el del respaldo diario de la PC) se le dio
+  **solo lectura** a `cron.job` y a `storage.buckets`/`storage.objects`. Sigue sin poder escribir nada (comprobado).
+- **Para qué:** `pg_dump --schema=public` no trae las 3 tareas programadas, el disparador `on_auth_user_created` ni los
+  archivos; sin eso, un CRM restaurado quedaba a medias. El respaldo los guarda cifrados (los archivos: los de
+  automatizaciones y los de los chats de los últimos 30 días). El código del CRM no se tocó.
+- **SQL y manual:** `web/simadi/docs/respaldo.md` (paso 2 de «Primera vez»); restauración: `npm run restaurar:base`.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
