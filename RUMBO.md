@@ -206,7 +206,7 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
   POST responde hasta 4 casos con `generateReply`, con la misma configuración del bot real (modelo, clave, base, tasa y
   precios del día, nota de Instagram, contexto del anuncio) y el texto CANDIDATO. No manda mensajes, no lee
   conversaciones, no escribe en la base (la tasa se lee sin refrescar y el uso no se registra) y no deja el texto ni las
-  respuestas en los registros. Límites: tamaños, 8 pedidos por minuto y 30 al día por clave. El uso trae los tokens
+  respuestas en los registros. Límites: tamaños, 8 pedidos por minuto y 40 al día por clave (el del día cuenta solo los que llaman a la IA). El uso trae los tokens
   leídos de la caché y el costo de OpenRouter (`AiUsage` con 3 campos opcionales).
 - **Archivos propios:** `src/app/api/v1/rumbo/prueba-bot/route.ts`, `src/lib/rumbo/prueba-bot.ts`, `src/lib/rumbo/uso-ia.ts`
   (+ `prueba-bot.test.ts`: 401/403, límites, nada escrito, nada en los registros, la inyección como mensaje del cliente).

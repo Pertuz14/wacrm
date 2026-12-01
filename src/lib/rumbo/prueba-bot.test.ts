@@ -150,7 +150,17 @@ describe('límites contra el gasto', () => {
     expect(statuses.slice(0, 8).every((s) => s === 200)).toBe(true)
     expect(statuses.slice(8)).toEqual([429, 429])
   })
-  it('valida la forma de cada caso', () => {
+  it('las consultas gratis (GET) no gastan el tope del día', async () => {
+    const get = () => GET(new Request('https://x.test/api/v1/rumbo/prueba-bot', { headers: { authorization: `Bearer ${KEY}` } }))
+    for (let i = 0; i < 6; i++) expect((await get()).status).toBe(200)
+    vi.useFakeTimers({ now: Date.now() + 61_000 })
+    try {
+      expect((await pedir({ texto: 'T', casos: [caso()] })).status).toBe(200)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+    it('valida la forma de cada caso', () => {
     expect(validarPedido({ texto: 'T', casos: [{ id: 'a b', canal: 'whatsapp', mensajes: [{ rol: 'cliente', texto: 'x' }] }] }).ok).toBe(false)
     expect(validarPedido({ texto: 'T', casos: [{ id: 'a', canal: 'sms', mensajes: [{ rol: 'cliente', texto: 'x' }] }] }).ok).toBe(false)
     expect(validarPedido({ texto: 'T', casos: [{ id: 'a', canal: 'whatsapp', mensajes: [{ rol: 'cliente', texto: 'x' }, { rol: 'bot', texto: 'y' }] }] }).ok).toBe(false)

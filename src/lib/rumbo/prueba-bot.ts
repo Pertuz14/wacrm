@@ -18,10 +18,14 @@ export const LIMITES = {
   largoMensaje: 2_000,
 } as const
 
-/** Peticiones por clave: aun con una clave filtrada, el gasto posible es chico. */
+/**
+ * Peticiones por clave: aun con una clave filtrada, el gasto posible es chico. El tope del día cuenta
+ * solo los pedidos que llaman a la IA (POST); la consulta de huellas (GET) es gratis y solo tiene el
+ * del minuto. 40 pedidos de hasta 4 casos ≈ 3 corridas completas al día.
+ */
 export const RITMO = {
   minuto: { limit: 8, windowMs: 60_000 },
-  dia: { limit: 30, windowMs: 24 * 60 * 60_000 },
+  dia: { limit: 40, windowMs: 24 * 60 * 60_000 },
 } as const
 
 export interface CasoPedido {

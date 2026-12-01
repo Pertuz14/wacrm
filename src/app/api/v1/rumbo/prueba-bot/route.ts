@@ -14,8 +14,8 @@
 //
 // Lo que NO hace, a propósito: no manda mensajes, no lee conversaciones, no escribe en la base
 // (la tasa se lee sin refrescarla y el uso no se registra) y no guarda el texto ni las respuestas
-// en los registros. Límites: 4 casos por pedido, tamaño de textos, 8 pedidos por minuto y 30 al
-// día por clave (además del límite general de la API).
+// en los registros. Límites: 4 casos por pedido, tamaño de textos, 8 pedidos por minuto y 40 al
+// día por clave (el del día, solo los POST) (además del límite general de la API).
 // ============================================================
 
 import { requireApiKey } from '@/lib/auth/api-context'
@@ -36,8 +36,9 @@ import { RITMO, huella, huellasPorSeccion, validarPedido } from '@/lib/rumbo/pru
 
 export const maxDuration = 60
 
-function ritmo(keyId: string): void {
-  for (const [nombre, opciones] of Object.entries(RITMO)) {
+function ritmo(keyId: string, cuales: (keyof typeof RITMO)[]): void {
+  for (const nombre of cuales) {
+    const opciones = RITMO[nombre]
     const r = checkRateLimit(`rumbo-prueba-bot:${nombre}:${keyId}`, opciones)
     if (!r.success) throw rateLimited(r)
   }
@@ -46,7 +47,7 @@ function ritmo(keyId: string): void {
 export async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'rumbo:prueba-bot')
-    ritmo(ctx.keyId)
+    ritmo(ctx.keyId, ['minuto'])
     const { data } = await ctx.supabase.from('ai_configs').select('system_prompt, model').eq('account_id', ctx.accountId).maybeSingle()
     const row = data as { system_prompt?: string | null; model?: string | null } | null
     const texto = row?.system_prompt ?? ''
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'rumbo:prueba-bot')
-    ritmo(ctx.keyId)
+    ritmo(ctx.keyId, ['minuto', 'dia'])
     const v = validarPedido(await request.json().catch(() => null))
     if (!v.ok) return fail('bad_request', v.error, 400)
     const { texto, notaInstagram, casos } = v.pedido
