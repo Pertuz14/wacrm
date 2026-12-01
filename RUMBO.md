@@ -216,6 +216,14 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Cómo se usa:** `crm/Comportamiento AI/PRUEBAS.md` (`probar-bot.mjs`). La clave la crea Gabriel en Configuración › Claves de API con
   SOLO el permiso `rumbo:prueba-bot` y la guarda en `crm/Comportamiento AI/claves_prueba_bot.txt`.
 
+### 21. Dependencias con fallos que reportó Hostinger (1-dic-2026, solo package.json)
+- **Qué reportó** (escaneo de dependencias del sitio del CRM): `cross-spawn` 7.0.6 (crítica: inyección de comandos solo en
+  Windows) y `flatted` 3.4.2 (alta: un texto malicioso tumba el proceso). Las dos llegan solo por `eslint` (herramienta de
+  desarrollo: no se usan al atender clientes) y Hostinger no podía arreglarlas sola (no son directas).
+- **Qué se hizo:** `overrides` en `package.json` con `cross-spawn ^7.1.2` y `flatted ^3.5.0` (las versiones corregidas,
+  compatibles). `npm audit` queda en 0. Al traer cambios del original, conservar esas 2 líneas hasta que el original suba
+  esas versiones por su cuenta.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
