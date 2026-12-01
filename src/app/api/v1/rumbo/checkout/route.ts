@@ -26,6 +26,7 @@ import type { BotAction } from '@/lib/ai/bot-output'
 import { isTelegramConfigured, sendTelegramImage, sendTelegramText } from '@/lib/notifications/telegram'
 import { properName } from '@/lib/text/proper-name'
 import { UUID_RE } from '@/lib/rumbo/conversation'
+import { debeAvisarAbandono } from '@/lib/rumbo/abandono'
 
 export const maxDuration = 60
 
@@ -88,6 +89,9 @@ export async function POST(request: Request) {
     const link = conversationLink(target?.conversationId ?? null)
 
     if (event === 'checkout_abandoned') {
+      // RUMBO.md, cambio 19: decide la plataforma. `avisar: false` = el abandono va en su cierre del
+      // día (paquete 5), sin Telegram suelto. Sin el campo (o true), avisa como siempre.
+      if (!debeAvisarAbandono(body)) return ok({ notified: false })
       if (isTelegramConfigured()) {
         await sendTelegramText([
           '👀 Salió del pago sin enviar el comprobante',

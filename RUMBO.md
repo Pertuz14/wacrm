@@ -157,6 +157,65 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
   automatizaciones y los de los chats de los últimos 30 días). El código del CRM no se tocó.
 - **SQL y manual:** `web/simadi/docs/respaldo.md` (paso 2 de «Primera vez»); restauración: `npm run restaurar:base`.
 
+### 18. La cola y la mediana dicen la verdad: «No necesita respuesta» (1-dic-2026, rama `rumbo/cola-y-prueba-bot`)
+- **Qué pasaba:** un chat contaba como «esperando» mientras lo último fuera del cliente: un «gracias» o un sticker lo
+  dejaba en la cola y en «el que más espera» para siempre. La mediana humana unía cada mensaje del cliente con la siguiente
+  respuesta de una persona, llegara cuando llegara (días después de que el bot ya había contestado), y contaba como
+  «respuesta humana» los ~150 mensajes al mes que la plataforma manda por la API (video, rescates, audios, avisos), que se
+  guardan como `sender_type 'agent'`. Con eso la mediana de 7 días decía 2,3 min (con casos de 90 h) y la honesta es 6,3 min.
+- **Qué hace:**
+  - Botón **«No necesita respuesta»** en el encabezado del chat abierto, solo cuando el chat espera, con «Deshacer» 8 s.
+    Pone `conversations.atendido_hasta` en el último mensaje del cliente que se ve; un mensaje nuevo lo devuelve a la
+    cola solo. No borra ni oculta nada. Quién marcó se ve en el mismo lugar («Atendido por …»: el CRM no tiene historial de
+    eventos del chat). Rol mínimo: agente (la RLS de siempre de `conversations`, solo su cuenta).
+  - «Esperando» = no cerrada, con mensaje del cliente, ese mensaje no marcado y sin respuesta posterior: en
+    `isAwaitingReply` (filtro «Esperan respuesta» y «Ventanas por cerrar» del inbox) y en `dashboard_overview` (cola, el que
+    más espera, fuera de la meta y ventanas por cerrar).
+  - Las dos medianas cuentan cada pregunta del cliente para quien la atendió PRIMERO (bot o persona), si fue dentro de
+    24 h; no cuentan las marcadas, ni los mensajes automáticos de la plataforma, ni los de flujos y automatizaciones
+    (`sender_type 'bot'` sin IA). Las difusiones no crean mensajes en el chat.
+  - Cada envío por `/api/v1/messages` queda anotado en `rumbo_mensajes_automaticos` (la mediana lo salta).
+- **Archivos propios:** `src/lib/rumbo/atendido.ts`, `mensajes-automaticos.ts`, `src/components/rumbo/no-necesita-respuesta.tsx`
+  (+ pruebas `atendido.test.ts`, `abandono.test.ts` y `cola-sql.test.ts`, que corre la migración en un PostgreSQL de
+  verdad si existe `RUMBO_PG_BIN`).
+- **En archivos del original (marcados):** `src/lib/inbox/inbox-filters.ts` (`isAwaitingReply` llama a `esperaRespuesta`),
+  `src/types/index.ts` (3 campos de `Conversation`), `src/components/inbox/message-thread.tsx` (1 import y el botón antes
+  del menú de estado), `src/app/api/v1/messages/route.ts` (1 import y 1 línea después del envío), `messages/*.json`
+  (namespace `Rumbo.atendido`, en los 4 idiomas).
+- **Migración:** `supabase/migrations/077_rumbo_cola_honesta.sql`: columnas `atendido_hasta`, `atendido_por`, `atendido_el`
+  con su candado (`rumbo_guard_atendido`: la marca nunca pasa del último mensaje del cliente y quién/cuándo los pone la
+  base), tabla `rumbo_mensajes_automaticos` (RLS sin políticas: solo el servidor; carga los últimos 90 días por la hora
+  exacta de los envíos de la API), funciones `rumbo_espera_respuesta` y `rumbo_turnos` (sin permiso para la app) y
+  `dashboard_overview` redefinida (idéntica a la de 069 salvo las líneas «Rumbo (RUMBO.md)»). **Al traer cambios del
+  original que redefinan `dashboard_overview`, conservar esas líneas.** Orden al publicar: primero la migración, después
+  el código (si el código va antes, el botón avisa que no pudo guardar y nada más se rompe).
+
+### 19. El abandono del enlace ya no avisa uno por uno (1-dic-2026)
+- **Por qué:** el «Mapa de avisos» (ruta de mejoras, 30-nov) junta los abandonos del enlace en el cierre del día de la
+  plataforma (paquete 5). Sin variable nueva en el CRM: decide la plataforma.
+- **Qué hace:** el evento `checkout_abandoned` de `/api/v1/rumbo/checkout` manda su Telegram solo si `avisar` es `true` o
+  falta (hoy la plataforma no lo manda: todo sigue igual). Con `avisar: false` responde `{ notified: false }` sin Telegram.
+  El rescate lo programa la plataforma y no cambia. La plataforma pondrá `false` cuando su cierre del día esté encendido.
+- **Archivos:** nuevo `src/lib/rumbo/abandono.ts` (+ prueba en `abandono.test.ts`); `src/app/api/v1/rumbo/checkout/route.ts` (propio).
+
+### 20. La prueba del bot antes de cada subida (1-dic-2026)
+- **Por qué:** que ninguna versión del bot llegue a los clientes con un precio, un trato o una frase prohibida mal.
+  El área de prueba del original (`/api/ai/playground`) pide la sesión de un usuario; la PC necesita una ruta con clave.
+- **Qué hace:** `GET/POST /api/v1/rumbo/prueba-bot` (permiso propio `rumbo:prueba-bot`). El GET da las huellas por sección
+  del texto que está en el CRM (nunca el texto), la nota de Instagram, el modelo y los precios de la pestaña Precios. El
+  POST responde hasta 4 casos con `generateReply`, con la misma configuración del bot real (modelo, clave, base, tasa y
+  precios del día, nota de Instagram, contexto del anuncio) y el texto CANDIDATO. No manda mensajes, no lee
+  conversaciones, no escribe en la base (la tasa se lee sin refrescar y el uso no se registra) y no deja el texto ni las
+  respuestas en los registros. Límites: tamaños, 8 pedidos por minuto y 30 al día por clave. El uso trae los tokens
+  leídos de la caché y el costo de OpenRouter (`AiUsage` con 3 campos opcionales).
+- **Archivos propios:** `src/app/api/v1/rumbo/prueba-bot/route.ts`, `src/lib/rumbo/prueba-bot.ts`, `src/lib/rumbo/uso-ia.ts`
+  (+ `prueba-bot.test.ts`: 401/403, límites, nada escrito, nada en los registros, la inyección como mensaje del cliente).
+- **En archivos del original (marcados):** `src/lib/api-keys/scopes.ts` (el permiso y su descripción),
+  `src/lib/ai/types.ts` (campos opcionales de `AiUsage`), `src/lib/ai/providers/openai-compatible.ts` (1 import y el uso
+  pasa por `conDetalleDeCache`).
+- **Cómo se usa:** `crm/Comportamiento AI/PRUEBAS.md` (`probar-bot.mjs`). La clave la crea Gabriel en Configuración › Claves de API con
+  SOLO el permiso `rumbo:prueba-bot` y la guarda en `crm/Comportamiento AI/claves_prueba_bot.txt`.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 

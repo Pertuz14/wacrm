@@ -205,6 +205,10 @@ export interface Conversation {
   ai_autoreply_disabled?: boolean;
   ai_reply_count?: number;
   ai_handoff_summary?: string | null;
+  /** Rumbo (RUMBO.md, cambio 18, migración 077): «No necesita respuesta» hasta este mensaje del cliente. */
+  atendido_hasta?: string | null;
+  atendido_por?: string | null;
+  atendido_el?: string | null;
 }
 
 // ============================================================

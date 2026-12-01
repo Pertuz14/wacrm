@@ -3140,5 +3140,19 @@
       "metaApiStatus": "Meta API error: {status}",
       "syncFailed": "Failed to sync templates"
     }
+  },
+  "Rumbo": {
+    "atendido": {
+      "marcar": "No reply needed",
+      "marcarAyuda": "Take it out of “Awaiting reply”. If the customer writes again, it comes back on its own.",
+      "marcado": "Marked as handled",
+      "deshacer": "Undo",
+      "deshecho": "Back in the queue",
+      "error": "Couldn't save it. Please try again.",
+      "atendido": "Handled",
+      "atendidoPor": "Handled by {name}",
+      "detalle": "Marked as handled · {time}",
+      "detallePor": "Marked as handled by {name} · {time}"
+    }
   }
 }

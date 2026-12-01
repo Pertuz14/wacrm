@@ -44,6 +44,7 @@ import {
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { UUID_RE, conversationOfAccount } from '@/lib/rumbo/conversation';
+import { marcarAutomatico } from '@/lib/rumbo/mensajes-automaticos'; // Rumbo (RUMBO.md, cambio 18)
 
 export async function POST(request: Request) {
   try {
@@ -148,6 +149,8 @@ export async function POST(request: Request) {
         voice: body.voice === true,
       }
     );
+    // Rumbo (RUMBO.md, cambio 18): un envío por la API no es una respuesta de una persona
+    await marcarAutomatico(ctx.supabase, result.messageId);
 
     return ok(
       {
