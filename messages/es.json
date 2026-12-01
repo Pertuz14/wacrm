@@ -3140,5 +3140,19 @@
       "metaApiStatus": "Error de la API de Meta: {status}",
       "syncFailed": "Error al sincronizar las plantillas"
     }
+  },
+  "Rumbo": {
+    "atendido": {
+      "marcar": "No necesita respuesta",
+      "marcarAyuda": "Sacarlo de «Esperan respuesta». Si el cliente vuelve a escribir, regresa solo.",
+      "marcado": "Marcado como atendido",
+      "deshacer": "Deshacer",
+      "deshecho": "Volvió a la cola",
+      "error": "No se pudo guardar. Intente de nuevo.",
+      "atendido": "Atendido",
+      "atendidoPor": "Atendido por {name}",
+      "detalle": "Marcado como atendido · {time}",
+      "detallePor": "Marcado como atendido por {name} · {time}"
+    }
   }
 }

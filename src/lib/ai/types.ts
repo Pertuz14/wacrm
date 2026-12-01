@@ -48,6 +48,10 @@ export interface AiUsage {
   promptTokens: number
   completionTokens: number
   totalTokens: number
+  /** Rumbo (RUMBO.md, cambio 20): de los de entrada, cuántos salieron de la caché / se escribieron en ella, y el costo (OpenRouter). */
+  cachedTokens?: number
+  cacheWriteTokens?: number
+  costUsd?: number
 }
 
 /** Raw text + usage a provider adapter returns before handoff parsing. */

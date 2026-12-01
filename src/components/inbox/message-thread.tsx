@@ -53,6 +53,7 @@ import {
 import { deleteAccountMedia } from "@/lib/storage/upload-media";
 import { TemplatePicker } from "./template-picker";
 import { AiThreadBanner } from "./ai-thread-banner";
+import { NoNecesitaRespuesta } from "@/components/rumbo/no-necesita-respuesta"; // Rumbo (RUMBO.md, cambio 18)
 import { buildReplyPreview } from "./reply-quote";
 import {
   renderTemplateBody,
@@ -1151,6 +1152,9 @@ export function MessageThread({
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           )}
+
+          {/* Rumbo (RUMBO.md, cambio 18): «No necesita respuesta» */}
+          <NoNecesitaRespuesta conversation={conversation} profiles={profiles} />
 
           {/* Status dropdown */}
           <DropdownMenu>

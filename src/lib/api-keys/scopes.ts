@@ -23,6 +23,7 @@ export const API_SCOPES = [
   'webhooks:manage',
   'sales:write',
   'reports:read',
+  'rumbo:prueba-bot', // Rumbo (RUMBO.md, cambio 20)
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
@@ -38,6 +39,8 @@ export const SCOPE_DESCRIPTIONS: Record<ApiScope, string> = {
   'webhooks:manage': 'Register and manage outbound event webhooks',
   'sales:write': 'Report closed sales (exchange rate, won deal, contact name)',
   'reports:read': 'Read reports (where customers came from and how far they got)',
+  // Rumbo (RUMBO.md, cambio 20)
+  'rumbo:prueba-bot': 'Test a candidate bot text with the real AI agent (no messages sent, nothing saved)',
 };
 
 /** Type-narrow an unknown value into a valid `ApiScope`. */

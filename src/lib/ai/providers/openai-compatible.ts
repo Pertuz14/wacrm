@@ -8,6 +8,7 @@ import {
   type ProviderArgs,
 } from './shared'
 import { isDeliverableUrl } from '@/lib/webhooks/ssrf'
+import { conDetalleDeCache } from '@/lib/rumbo/uso-ia' // Rumbo (RUMBO.md, cambio 20)
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('LibErrors')
@@ -275,10 +276,11 @@ export async function generateOpenAiCompatible(
 
   return {
     text,
-    usage: normalizeUsage({
+    // Rumbo (RUMBO.md, cambio 20): + tokens de la caché y costo, para la prueba del bot
+    usage: conDetalleDeCache(normalizeUsage({
       prompt: data?.usage?.prompt_tokens,
       completion: data?.usage?.completion_tokens,
       total: data?.usage?.total_tokens,
-    }),
+    }), data?.usage),
   }
 }

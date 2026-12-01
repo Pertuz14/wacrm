@@ -3140,5 +3140,19 @@
       "metaApiStatus": "Erro da API da Meta: {status}",
       "syncFailed": "Falha ao sincronizar os modelos"
     }
+  },
+  "Rumbo": {
+    "atendido": {
+      "marcar": "Não precisa de resposta",
+      "marcarAyuda": "Tirar de “Aguardando resposta”. Se o cliente escrever de novo, volta sozinho.",
+      "marcado": "Marcado como atendido",
+      "deshacer": "Desfazer",
+      "deshecho": "Voltou para a fila",
+      "error": "Não foi possível salvar. Tente novamente.",
+      "atendido": "Atendido",
+      "atendidoPor": "Atendido por {name}",
+      "detalle": "Marcado como atendido · {time}",
+      "detallePor": "Marcado como atendido por {name} · {time}"
+    }
   }
 }

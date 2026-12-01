@@ -1,4 +1,5 @@
 import type { Conversation, ConversationStatus } from "@/types";
+import { esperaRespuesta } from "@/lib/rumbo/atendido"; // Rumbo (RUMBO.md, cambio 18)
 
 export const INBOX_FILTERS = [
   "all",
@@ -23,9 +24,8 @@ export function parseInboxFilter(raw: string | null | undefined): InboxFilter {
 }
 
 export function isAwaitingReply(c: Conversation): boolean {
-  if (c.status === "closed" || !c.last_inbound_at) return false;
-  if (!c.last_reply_at) return true;
-  return new Date(c.last_reply_at).getTime() < new Date(c.last_inbound_at).getTime();
+  // Rumbo (RUMBO.md, cambio 18): también deja de esperar lo marcado con «No necesita respuesta»
+  return esperaRespuesta(c);
 }
 
 export function isWindowClosing(c: Conversation, now: number): boolean {
