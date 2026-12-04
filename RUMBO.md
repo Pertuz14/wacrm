@@ -223,6 +223,9 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Qué se hizo:** `overrides` en `package.json` con `cross-spawn ^7.1.2` y `flatted ^3.5.0` (las versiones corregidas,
   compatibles). `npm audit` queda en 0. Al traer cambios del original, conservar esas 2 líneas hasta que el original suba
   esas versiones por su cuenta.
+- **4-dic-2026:** Hostinger marcó `minimatch` 11.0.9 (GHSA-3924-r96c-gp9w, baja: un `__proto__` en las opciones
+  envenena la caché de patrones). Llega solo por `typescript-eslint` (desarrollo). El override que ya existía pasa a
+  `"minimatch@>=7.0.0 <11.0.10": "^11.0.10"` (los `minimatch` 3 de eslint no se tocan). `npm audit` en 0.
 
 ### 22. La pieza del anuncio en el origen del contacto (4-dic-2026, migración 078)
 - **Por qué:** Gabriel quiere saber qué pieza de cada anuncio trae a cada persona. Los anuncios de Meta que llevan a la
