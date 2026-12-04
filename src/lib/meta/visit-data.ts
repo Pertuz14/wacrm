@@ -13,8 +13,11 @@ import { platformUrl } from '@/lib/ai/payment-alerts'
 import type { VisitData } from './capi'
 
 const VISIT_RE = /^[a-z0-9]{10}$/
+/** Ad piece (utm_content of the ad link, e.g. «prope-reel»): same format the platform accepts. */
+export const AD_PIECE_RE = /^[a-z0-9-]{2,40}$/
 
-export async function fetchVisitData(visitCode: string, fetcher: typeof fetch = fetch): Promise<VisitData | null> {
+/** The platform's answer for a visit code, or null. Never throws. */
+async function askPlatform(visitCode: string, fetcher: typeof fetch, timeoutMs: number): Promise<Record<string, unknown> | null> {
   const key = process.env.RUMBO_CHECKOUT_SECRET?.trim()
   if (!key || key.length < 32 || !VISIT_RE.test(visitCode)) return null
   try {
@@ -22,14 +25,27 @@ export async function fetchVisitData(visitCode: string, fetcher: typeof fetch = 
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({ visita: visitCode }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(timeoutMs),
     })
     if (!res.ok) return null
-    const d = (await res.json().catch(() => null)) as Record<string, unknown> | null
-    const str = (x: unknown, max: number) => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
-    const visit: VisitData = { fbc: str(d?.fbc, 600), fbp: str(d?.fbp, 80), ip: str(d?.ip, 64), userAgent: str(d?.agente, 400) }
-    return Object.values(visit).some(Boolean) ? visit : null
+    return (await res.json().catch(() => null)) as Record<string, unknown> | null
   } catch {
     return null
   }
+}
+
+export async function fetchVisitData(visitCode: string, fetcher: typeof fetch = fetch): Promise<VisitData | null> {
+  const d = await askPlatform(visitCode, fetcher, 5000)
+  const str = (x: unknown, max: number) => (typeof x === 'string' && x.length > 0 && x.length <= max ? x : null)
+  const visit: VisitData = { fbc: str(d?.fbc, 600), fbp: str(d?.fbp, 80), ip: str(d?.ip, 64), userAgent: str(d?.agente, 400) }
+  return Object.values(visit).some(Boolean) ? visit : null
+}
+
+/**
+ * The ad piece the visit came from (4-dic-2026), or null. Asked when the first message arrives, so it waits at
+ * most 2 s: the origin is bookkeeping and must not hold the reply.
+ */
+export async function fetchVisitPiece(visitCode: string, fetcher: typeof fetch = fetch): Promise<string | null> {
+  const piece = (await askPlatform(visitCode, fetcher, 2000))?.pieza
+  return typeof piece === 'string' && AD_PIECE_RE.test(piece) ? piece : null
 }

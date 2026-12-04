@@ -27,6 +27,8 @@ export interface ReportTouch {
   source_label: string
   detail: string | null
   ad_id: string | null
+  /** Rumbo (RUMBO.md, cambio 22): ad piece of a web visit from a Meta ad (utm_content), or null. */
+  ad_piece: string | null
   first_touch: boolean
   backfilled: boolean
   contact: string
@@ -95,7 +97,7 @@ export async function buildLeadSourceReport(
 ): Promise<LeadSourceReport> {
   const { data: rows, error } = await db
     .from('lead_sources')
-    .select('contact_id, channel, source, detail, ad_id, is_first_touch, backfilled, created_at')
+    .select('contact_id, channel, source, detail, ad_id, ad_piece, is_first_touch, backfilled, created_at')
     .eq('account_id', accountId)
     .gte('created_at', since.toISOString())
     .order('created_at', { ascending: true })
@@ -108,6 +110,7 @@ export async function buildLeadSourceReport(
     source: string
     detail: string | null
     ad_id: string | null
+    ad_piece: string | null
     is_first_touch: boolean
     backfilled: boolean
     created_at: string
@@ -188,6 +191,7 @@ export async function buildLeadSourceReport(
       source_label: LEAD_SOURCE_LABELS[t.source as LeadSource] ?? t.source,
       detail: t.detail,
       ad_id: t.ad_id,
+      ad_piece: t.ad_piece ?? null,
       first_touch: t.is_first_touch,
       backfilled: t.backfilled,
       contact: short(t.contact_id),

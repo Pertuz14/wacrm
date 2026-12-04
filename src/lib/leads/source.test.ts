@@ -7,6 +7,7 @@ import {
   recordLeadSource,
 } from './source'
 import { furthest, stageKinds } from './report'
+import { encodeMark } from './invisible-mark'
 
 describe('classifyWhatsAppReferral', () => {
   it('tells Instagram ads from Facebook ads and keeps the ad id and click id', () => {
@@ -133,6 +134,25 @@ describe('recordLeadSource', () => {
     await recordLeadSource(db, args)
     expect(inserts[0]).toMatchObject({ table: 'lead_sources', row: { source: 'web', is_first_touch: true } })
     expect(inserts[1]).toMatchObject({ table: 'contact_notes' })
+  })
+
+  // Rumbo (RUMBO.md, cambio 22): the ad piece of a web visit from a Meta ad
+  it('a web visit from a Meta ad stores its piece and shows it in the note', async () => {
+    const { db, inserts } = fakeDb([])
+    const asked: string[] = []
+    const text = `Quiero la preparación${encodeMark('abcdefgh23', 'visit')} (vi la web por un anuncio)`
+    await recordLeadSource(db, { ...args, text }, { visitPiece: async (code) => { asked.push(code); return 'prope-reel' } })
+    expect(asked).toEqual(['abcdefgh23'])
+    expect(inserts[0]).toMatchObject({ table: 'lead_sources', row: { source: 'anuncio_meta', visit_code: 'abcdefgh23', ad_piece: 'prope-reel' } })
+    expect(String(inserts[1].row.note_text)).toContain('· pieza prope-reel')
+  })
+
+  it('a plain web visit does not ask for a piece', async () => {
+    const { db, inserts } = fakeDb([])
+    let asked = 0
+    await recordLeadSource(db, args, { visitPiece: async () => { asked++; return 'x' } })
+    expect(asked).toBe(0)
+    expect(inserts[0].row).not.toHaveProperty('ad_piece')
   })
 
   it('skips the same origin repeated within hours', async () => {

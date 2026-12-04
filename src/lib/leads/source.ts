@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { MetaReferral } from '@/lib/whatsapp/unsupported-message'
 import { readSchoolRef, schoolRefNote, stripSchoolRef } from './school-ref'
 import { readVisitCode } from './invisible-mark'
+import { fetchVisitPiece } from '@/lib/meta/visit-data'
 
 // ============================================================
 // Where a customer came from (migration 055, table lead_sources).
@@ -186,11 +187,15 @@ export function classifyInbound(args: Omit<RecordLeadSourceArgs, 'accountId' | '
   return result(args.channel === 'instagram' ? 'instagram' : 'whatsapp')
 }
 
-/** Contact note shown in the CRM, e.g. "📍 Origen: Anuncio de Instagram «…» (ID del anuncio 123)". */
-export function originNote(c: ClassifiedSource): string {
+/**
+ * Contact note shown in the CRM, e.g. "📍 Origen: Anuncio de Instagram «…» (ID del anuncio 123)".
+ * Rumbo (RUMBO.md, cambio 22): a web visit from a Meta ad adds its piece, "· pieza prope-reel".
+ */
+export function originNote(c: ClassifiedSource, piece: string | null = null): string {
   const parts = [`📍 Origen: ${LEAD_SOURCE_LABELS[c.source]}`]
   if (c.detail) parts.push(`«${c.detail}»`)
   if (c.adId) parts.push(`(ID del anuncio ${c.adId})`)
+  if (piece) parts.push(`· pieza ${piece}`)
   return parts.join(' ')
 }
 
@@ -280,7 +285,12 @@ async function sharedPostOfConversation(db: SupabaseClient, conversationId: stri
 }
 
 /** Classify an inbound message and store its origin. Never throws. */
-export async function recordLeadSource(db: SupabaseClient, args: RecordLeadSourceArgs): Promise<void> {
+export async function recordLeadSource(
+  db: SupabaseClient,
+  args: RecordLeadSourceArgs,
+  // Rumbo (RUMBO.md, cambio 22): asks the platform for the ad piece of a web visit (replaceable in tests)
+  opts: { visitPiece?: (visitCode: string) => Promise<string | null> } = {},
+): Promise<void> {
   await recordSchoolRef(db, args)
   try {
     let found = classifyInbound(args)
@@ -329,9 +339,15 @@ export async function recordLeadSource(db: SupabaseClient, args: RecordLeadSourc
     }
     // Website visit code (Meta ad → web → WhatsApp), for the Conversions API (migration 075)
     const visitCode = args.channel === 'whatsapp' ? readVisitCode(args.text) : null
-    let { error } = await db.from('lead_sources').insert(visitCode ? { ...row, visit_code: visitCode } : row)
-    // Before migration 075 the column does not exist: keep the origin anyway
-    if (error && visitCode && /visit_code/.test(error.message ?? '')) ({ error } = await db.from('lead_sources').insert(row))
+    // Rumbo (RUMBO.md, cambio 22): the ad piece of that visit (utm_content), migration 078
+    const piece =
+      visitCode && found.source === 'anuncio_meta'
+        ? await (opts.visitPiece ?? fetchVisitPiece)(visitCode).catch(() => null)
+        : null
+    const full = { ...row, ...(visitCode ? { visit_code: visitCode } : {}), ...(piece ? { ad_piece: piece } : {}) }
+    let { error } = await db.from('lead_sources').insert(full)
+    // Before migrations 075/078 the columns do not exist: keep the origin anyway
+    if (error && (visitCode || piece) && /visit_code|ad_piece/.test(error.message ?? '')) ({ error } = await db.from('lead_sources').insert(row))
     if (error) {
       console.error('[lead source] insert failed:', error.message)
       return
@@ -342,7 +358,7 @@ export async function recordLeadSource(db: SupabaseClient, args: RecordLeadSourc
         account_id: args.accountId,
         contact_id: args.contactId,
         user_id: args.userId,
-        note_text: originNote(found),
+        note_text: originNote(found, piece),
       })
     }
   } catch (err) {
