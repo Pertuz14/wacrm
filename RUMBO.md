@@ -224,6 +224,20 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
   compatibles). `npm audit` queda en 0. Al traer cambios del original, conservar esas 2 líneas hasta que el original suba
   esas versiones por su cuenta.
 
+### 22. La pieza del anuncio en el origen del contacto (4-dic-2026, migración 078)
+- **Por qué:** Gabriel quiere saber qué pieza de cada anuncio trae a cada persona. Los anuncios de Meta que llevan a la
+  web traen `?utm_content=<pieza>` (p. ej. `prope-reel`, `simadi-carrusel`, `plataforma-reel`); la web la guarda con el
+  código de visita (cifrada, 30 días), pero el CRM solo anotaba «Anuncio de Meta».
+- **Qué hace:** al recibir un mensaje con el código de visita y la marca «(vi la web por un anuncio)», el CRM pide la
+  pieza a la plataforma (`POST …/api/crm/meta-visita`, el mismo de la API de conversiones, espera 2 s como mucho) y la
+  guarda en `lead_sources.ad_piece`; la nota del contacto termina en «· pieza prope-reel» y el informe de origen
+  (`/api/v1/reports/lead-sources`) trae `ad_piece` en cada llegada. Sin pieza, sin secreto o si la plataforma no
+  responde, todo queda como antes. La columna tiene un candado de formato (`^[a-z0-9-]{2,40}$`).
+- **Archivos:** `src/lib/meta/visit-data.ts` (archivo propio: `fetchVisitPiece` + `visit-data.test.ts`);
+  `src/lib/leads/source.ts` (propio de Rumbo, marcado: `originNote` con la pieza y `recordLeadSource` con un 3.er
+  parámetro opcional para las pruebas); `src/lib/leads/report.ts` (campo `ad_piece`);
+  `supabase/migrations/078_rumbo_pieza_anuncio.sql`.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
