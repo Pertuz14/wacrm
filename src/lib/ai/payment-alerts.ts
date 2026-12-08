@@ -62,9 +62,12 @@ export async function previewRegistration(
   origin: SaleOrigin | null = null,
 ): Promise<RegistrationPreview | null> {
   try {
+    // Rumbo (RUMBO.md, cambio 24): la plataforma solo responde con la clave compartida (antes la ruta era pública y
+    // confirmaba códigos de colegio a cualquiera; auditoría a6)
+    const key = process.env.RUMBO_CHECKOUT_SECRET?.trim()
     const res = await fetch(`${platformUrl()}/api/crm/vista-previa`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
       body: JSON.stringify({ fields, phone, origin }),
       signal: AbortSignal.timeout(15_000),
     })

@@ -251,6 +251,15 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Archivos:** `src/lib/leads/report.ts` (marcado «Rumbo (cambio 23)»). Lo usa `crm/reportes/origen-clientes.mjs`
   (fuera del CRM): columna «Enviado a Meta» en la hoja de llegadas y el total en la nota del informe.
 
+### 24. La vista previa del registro pide la clave (8-dic-2026, sin migración; auditoría a6 de la plataforma)
+- **Por qué:** `POST {plataforma}/api/crm/vista-previa` (el resumen del aviso «Pago por verificar» de Telegram) era
+  pública: cualquiera podía probar códigos de colegio y ver su nombre y la opción de su acuerdo.
+- **Qué hace:** el CRM manda `Authorization: Bearer <RUMBO_CHECKOUT_SECRET>`, la misma clave que ya usa para el
+  enlace de pago, los medios y la pieza del anuncio. La plataforma rechaza a quien no la trae. Sin clave, el aviso sale
+  sin el resumen, como cuando la plataforma no responde.
+- **Orden al publicar:** primero el CRM, después la plataforma (si fuera al revés, unos minutos de avisos sin resumen).
+- **Archivos:** `src/lib/ai/payment-alerts.ts` (marcado «Rumbo (cambio 24)»).
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
