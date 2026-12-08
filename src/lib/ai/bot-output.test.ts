@@ -14,8 +14,8 @@ describe('parseBotOutput', () => {
       '🧾 *Resumen de su compra*',
       'Paquete completo: 50 USD',
       '[[NUEVO_MENSAJE]]',
-      '[dato retirado]',
-      '[dato retirado]',
+      '12345678',
+      '04140000000',
       'Banco de Venezuela (0102)',
       '43782,53',
       '[[NUEVO_MENSAJE]]',
@@ -24,7 +24,7 @@ describe('parseBotOutput', () => {
     ].join('\n')
     expect(parseBotOutput(raw).messages).toEqual([
       '🧾 *Resumen de su compra*\nPaquete completo: 50 USD',
-      '[dato retirado]\n[dato retirado]\nBanco de Venezuela (0102)\n43782,53',
+      '12345678\n04140000000\nBanco de Venezuela (0102)\n43782,53',
       '*REGISTRO*\nNombre del estudiante:',
     ])
   })

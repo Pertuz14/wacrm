@@ -404,14 +404,14 @@ describe('dispatchInboundToAiReply — multi-message replies and actions', () =>
 
   it('sends each [[NUEVO_MENSAJE]] part as its own message, in order, for one slot', async () => {
     h.generateReply.mockResolvedValue({
-      text: 'Resumen\n[[NUEVO_MENSAJE]]\n[dato retirado]\n[dato retirado]\n[[NUEVO_MENSAJE]]\n*REGISTRO*',
+      text: 'Resumen\n[[NUEVO_MENSAJE]]\n12345678\n04140000000\n[[NUEVO_MENSAJE]]\n*REGISTRO*',
       handoff: false,
     })
     await dispatchInboundToAiReply(ARGS)
     expect(h.state.rpcCalls).toHaveLength(1)
     expect(h.engineSendText.mock.calls.map((c) => c[0].text)).toEqual([
       'Resumen',
-      '[dato retirado]\n[dato retirado]',
+      '12345678\n04140000000',
       '*REGISTRO*',
     ])
   })
