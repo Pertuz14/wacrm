@@ -8,6 +8,10 @@
 //     → ask the store's platform for a private payment link and put it
 //       in the reply before it is sent. `{{ENLACE_PAGO_VENCE}}` becomes
 //       "viernes 20 de noviembre" (how long the link is valid).
+//   [[SEGUNDO_PAGO|programa=…|correo=…]]  + `{{ENLACE_PAGO}}`
+//     → the private link of the customer's pending 2nd installment
+//       (RUMBO.md, cambio 25): the platform finds it by the chat's phone
+//       or by the purchase e-mail the customer gave, any day they want.
 //   [[ENVIAR:corto_simadi]]
 //     → after the reply, ask the platform to send that clip / fixed
 //       voice note to this conversation (the platform owns the
@@ -29,6 +33,7 @@ export const LINK_PLACEHOLDER = '{{ENLACE_PAGO}}'
 export const VALID_UNTIL_PLACEHOLDER = '{{ENLACE_PAGO_VENCE}}'
 export const LINK_FALLBACK = 'En un momento le envío el enlace para el pago 🙏'
 const PEDIDO_RE = /\[\[\s*PEDIDO\s*\|([^\]]*)\]\]/i
+const SEGUNDO_RE = /\[\[\s*SEGUNDO_PAGO\s*(?:\|([^\]]*))?\]\]/i
 const ENVIAR_RE = /\[\[\s*ENVIAR\s*:\s*([a-z_]{3,30})\s*\]\]/gi
 
 interface Target {
@@ -52,14 +57,32 @@ export function parsePedido(raw: string): Record<string, string> | null {
   return fields
 }
 
+/** `[[SEGUNDO_PAGO|correo=ana@gmail.com]]` → { correo: 'ana@gmail.com' } ({} without fields; null if absent). */
+export function parseSegundoPago(raw: string): Record<string, string> | null {
+  const m = (raw ?? '').match(SEGUNDO_RE)
+  if (!m) return null
+  const fields: Record<string, string> = {}
+  for (const part of (m[1] ?? '').split('|')) {
+    const eq = part.indexOf('=')
+    if (eq <= 0) continue
+    const key = part.slice(0, eq).trim().toLowerCase()
+    const value = part.slice(eq + 1).trim().slice(0, 120)
+    if ((key === 'programa' || key === 'correo') && value) fields[key] = value
+  }
+  return fields
+}
+
 /** Keys of `[[ENVIAR:…]]` lines, in order, without repeats (at most 2 per turn). */
 export function requestedMedia(raw: string): string[] {
   const keys = [...(raw ?? '').matchAll(ENVIAR_RE)].map((m) => m[1].toLowerCase())
   return [...new Set(keys)].slice(0, 2)
 }
 
+/** Same safety net for the 2nd installment (cambio 25). */
+export const LINK_BLOCK_CUOTA = `👇 *El enlace de su segundo pago:*\n${LINK_PLACEHOLDER}\n🔒 Vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
+
 /** The link lines added when the bot wrote the order but forgot `{{ENLACE_PAGO}}` (RUMBO.md, cambio 11). */
-export const LINK_BLOCK = `👇 *Su enlace de pago privado:*\n${LINK_PLACEHOLDER}\n🔒 El enlace es solo para usted y vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
+export const LINK_BLOCK =`👇 *Su enlace de pago privado:*\n${LINK_PLACEHOLDER}\n🔒 El enlace es solo para usted y vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
 
 /**
  * Safety net (22-nov: the bot answered «Le preparo su enlace…», wrote the
@@ -68,8 +91,9 @@ export const LINK_BLOCK = `👇 *Su enlace de pago privado:*\n${LINK_PLACEHOLDER
  */
 export function ensureLinkSlot(raw: string, parts: string[]): string[] {
   if (parts.some((p) => p.includes(LINK_PLACEHOLDER))) return parts
-  if (!parsePedido(raw)) return parts
-  return [...parts, LINK_BLOCK]
+  if (parsePedido(raw)) return [...parts, LINK_BLOCK]
+  if (parseSegundoPago(raw)) return [...parts, LINK_BLOCK_CUOTA]
+  return parts
 }
 
 /** Replace the placeholders; when there is no link, the whole line that held it becomes the fallback. */
@@ -126,8 +150,29 @@ export async function withCheckoutLink(
   parts = ensureLinkSlot(raw, parts)
   if (!parts.some((p) => p.includes(LINK_PLACEHOLDER) || p.includes(VALID_UNTIL_PLACEHOLDER))) return parts
   try {
-    const pedido = parsePedido(raw) ?? {}
     const contact = await contactOf(db, target)
+    const pedidoDeCompra = parsePedido(raw)
+    const segundo = pedidoDeCompra ? null : parseSegundoPago(raw)
+    if (segundo) {
+      // 2nd installment (cambio 25): the platform looks up THIS customer's pending installment; it never guesses.
+      const r = await callPlatform('/api/crm/cuota', {
+        ...segundo,
+        phone: contact.phone,
+        conversation_id: target.conversationId,
+        channel: channel === 'instagram' ? 'instagram' : 'whatsapp',
+      }, 8_000)
+      const url = typeof r.data?.url === 'string' ? r.data.url : null
+      const validUntil = typeof r.data?.vence_texto === 'string' ? r.data.vence_texto : ''
+      if (r.ok && url) return fillLink(parts, { url, validUntil })
+      const motivo = r.data?.motivo === 'sin_cuota' ? 'no encontré una cuota pendiente con este teléfono ni con el correo que dio'
+        : r.data?.motivo === 'varias' ? 'tiene más de una cuota pendiente' : `sin respuesta de la plataforma (${r.status || 0})`
+      console.warn(`[rumbo] 2nd-installment link not created (${r.data?.motivo ?? r.status})`)
+      if (isTelegramConfigured()) {
+        await sendTelegramText(`⚠️ No se pudo crear el enlace del segundo pago: ${motivo}.\n👤 ${contact.name ?? ''} ${contact.phone ?? ''}${segundo.correo ? ` · ${segundo.correo}` : ''}\nEl bot le dijo que se lo envía en un momento: envíeselo usted.`)
+      }
+      return fillLink(parts, null)
+    }
+    const pedido = pedidoDeCompra ?? {}
     // Allied school (RUMBO.md, cambio 13): the invisible code of the school link, read from the customer's first
     // messages. The platform checks it and charges the plan A price (10 % off); an unknown code changes nothing.
     const colegio = await conversationSchoolRef(db, target.conversationId)

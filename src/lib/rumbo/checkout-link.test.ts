@@ -1,6 +1,6 @@
 // Rumbo a la U — local change (see RUMBO.md).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ensureLinkSlot, fillLink, LINK_BLOCK, LINK_FALLBACK, parsePedido, requestedMedia, withCheckoutLink } from './checkout-link'
+import { ensureLinkSlot, fillLink, LINK_BLOCK, LINK_BLOCK_CUOTA, LINK_FALLBACK, parsePedido, parseSegundoPago, requestedMedia, withCheckoutLink } from './checkout-link'
 import { parseBotOutput } from '@/lib/ai/bot-output'
 import { encodeMark } from '@/lib/leads/invisible-mark'
 
@@ -101,5 +101,43 @@ describe('Rumbo checkout link', () => {
     await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, RAW, parseBotOutput(RAW).messages, 'whatsapp')
     const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
     expect(JSON.parse(String(init.body))).toMatchObject({ programa: 'SIMADI', colegio: 'k7m2qx4' })
+  })
+
+  it("2nd installment (cambio 25): asks the platform for THIS customer's installment link, never an order", async () => {
+    const raw = [
+      'Aquí tiene el enlace de su segundo pago 👇',
+      '{{ENLACE_PAGO}}',
+      'Vale hasta el {{ENLACE_PAGO_VENCE}}.',
+      '[[SEGUNDO_PAGO|correo=Ana@Gmail.com|programa=propedeutico]]',
+    ].join('\n')
+    expect(parseSegundoPago(raw)).toEqual({ correo: 'Ana@Gmail.com', programa: 'propedeutico' })
+    expect(parseSegundoPago('[[SEGUNDO_PAGO]]')).toEqual({})
+    expect(parseSegundoPago('nada')).toBeNull()
+    const { messages } = parseBotOutput(raw)
+    expect(messages.join('\n')).not.toMatch(/\[\[|SEGUNDO_PAGO/)
+
+    process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: 'https://rumbouni.com/pagar/CUOTA', vence_texto: 'viernes 11 de diciembre' }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const db = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { phone: '584145550001', name: 'Luisa' } }) }) }) }) }) }
+    const out = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, raw, messages, 'whatsapp')
+    expect(out.join('\n')).toContain('https://rumbouni.com/pagar/CUOTA')
+    expect(out.join('\n')).toContain('viernes 11 de diciembre')
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toMatch(/\/api\/crm\/cuota$/)
+    expect(JSON.parse(String(init.body))).toMatchObject({ phone: '+584145550001', correo: 'Ana@Gmail.com', programa: 'propedeutico', channel: 'whatsapp' })
+  })
+
+  it('2nd installment: safety net without the placeholder, and a polite fallback when there is no clear installment', async () => {
+    const soloLinea = ['Con gusto 🙌', '[[SEGUNDO_PAGO]]'].join('\n')
+    const parts = parseBotOutput(soloLinea).messages
+    expect(ensureLinkSlot(soloLinea, parts)).toEqual([...parts, LINK_BLOCK_CUOTA])
+
+    process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ motivo: 'sin_cuota' }), { status: 200 })))
+    const db = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { phone: '584249999999', name: 'Otro' } }) }) }) }) }) }
+    const out = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, soloLinea, parts, 'whatsapp')
+    expect(out.join('\n')).toContain(LINK_FALLBACK)
+    expect(out.join('\n')).not.toContain('{{')
   })
 })

@@ -260,6 +260,18 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Orden al publicar:** primero el CRM, después la plataforma (si fuera al revés, unos minutos de avisos sin resumen).
 - **Archivos:** `src/lib/ai/payment-alerts.ts` (marcado «Rumbo (cambio 24)»).
 
+### 25. El enlace del segundo pago desde el bot (8-dic-2026, sin migración)
+- **Qué:** el bot escribe `[[SEGUNDO_PAGO|programa=…|correo=…]]` (los dos campos son opcionales) junto con `{{ENLACE_PAGO}}`
+  cuando la persona quiere hacer su segundo pago, en cualquier momento (antes de los recordatorios, el mismo día o ya
+  vencido). El CRM pide `POST /api/crm/cuota` a la plataforma con el teléfono del chat (y el correo, si lo dio): la
+  plataforma busca SU cuota pendiente y devuelve el mismo enlace de los recordatorios, válido al menos 3 días desde hoy.
+- **Si no hay una sola cuota clara** (`sin_cuota`, `varias`) o la plataforma no responde: la línea del enlace pasa a
+  «En un momento le envío el enlace para el pago 🙏» y a Gabriel le llega el aviso por Telegram con el motivo.
+- **Red de seguridad:** con `[[SEGUNDO_PAGO]]` y sin `{{ENLACE_PAGO}}`, el enlace va en un mensaje aparte al final
+  (`LINK_BLOCK_CUOTA`), como en el cambio 11. Si en la misma respuesta hubiera `[[PEDIDO|…]]`, manda el pedido.
+- **Orden al publicar:** primero la plataforma (la ruta `/api/crm/cuota`), después el CRM y al final el bot.
+- **Archivos:** `src/lib/rumbo/checkout-link.ts` y su prueba.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
