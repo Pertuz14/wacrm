@@ -45,6 +45,11 @@ export interface ReportOutcome {
 export interface ReportContact {
   contact: string
   outcomes: ReportOutcome[]
+  /**
+   * Rumbo (RUMBO.md, cambio 23): what was already reported to Meta for this contact (Conversions API), from
+   * capi_events with status «sent» and not in test mode. Events in the order Meta got them, and the Purchase value.
+   */
+  meta: { sent: string[]; purchase_usd: number }
 }
 
 export interface LeadSourceReport {
@@ -162,6 +167,29 @@ export async function buildLeadSourceReport(
     }
   }
 
+  // Rumbo (cambio 23): what already went to Meta (read-only; if the table can't be read, the report still goes out)
+  const metaSent = new Map<string, { sent: string[]; purchase_usd: number }>()
+  for (const ids of chunks(contactIds)) {
+    const { data: capi, error: capiError } = await db
+      .from('capi_events')
+      .select('contact_id, event_name, value_usd, sent_at')
+      .eq('account_id', accountId)
+      .eq('status', 'sent')
+      .eq('test_mode', false)
+      .in('contact_id', ids)
+      .order('sent_at', { ascending: true })
+    if (capiError) {
+      console.warn('[lead-source report] capi_events not readable:', capiError.message)
+      break
+    }
+    for (const e of (capi ?? []) as { contact_id: string; event_name: string | null; value_usd: number | null }[]) {
+      const m = metaSent.get(e.contact_id) ?? { sent: [], purchase_usd: 0 }
+      if (e.event_name && !m.sent.includes(e.event_name)) m.sent.push(e.event_name)
+      if (e.event_name === 'Purchase') m.purchase_usd += Number(e.value_usd) || 0
+      metaSent.set(e.contact_id, m)
+    }
+  }
+
   const contacts: ReportContact[] = contactIds.map((id) => {
     const outcomes: ReportOutcome[] = []
     for (const [pipelineId, entry] of byPipeline) {
@@ -178,7 +206,7 @@ export async function buildLeadSourceReport(
         value_usd: deals.filter((d) => d.status === 'won').reduce((s, d) => s + d.value, 0),
       })
     }
-    return { contact: short(id), outcomes }
+    return { contact: short(id), outcomes, meta: metaSent.get(id) ?? { sent: [], purchase_usd: 0 } }
   })
 
   return {

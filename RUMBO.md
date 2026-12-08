@@ -241,6 +241,16 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
   parámetro opcional para las pruebas); `src/lib/leads/report.ts` (campo `ad_piece`);
   `supabase/migrations/078_rumbo_pieza_anuncio.sql`.
 
+### 23. «Enviado a Meta» en el informe de origen (8-dic-2026, sin migración)
+- **Por qué:** Gabriel quiere ver en el informe del lunes qué contactos ya se le reportaron a Meta por la API de
+  conversiones (y con qué compra), para cruzarlo con lo que muestra el Administrador de anuncios.
+- **Qué hace:** `/api/v1/reports/lead-sources` trae en cada contacto `meta: { sent, purchase_usd }`: los eventos que
+  ya salieron (`capi_events` con `status = 'sent'` y fuera del modo de prueba), en el orden en que salieron, y la suma
+  de sus `Purchase`. Solo lectura. Si la tabla no se puede leer, el informe sale igual (sin ese dato) y queda un aviso
+  en el registro.
+- **Archivos:** `src/lib/leads/report.ts` (marcado «Rumbo (cambio 23)»). Lo usa `crm/reportes/origen-clientes.mjs`
+  (fuera del CRM): columna «Enviado a Meta» en la hoja de llegadas y el total en la nota del informe.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
