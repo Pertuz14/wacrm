@@ -128,16 +128,22 @@ describe('Rumbo checkout link', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({ phone: '+584145550001', correo: 'Ana@Gmail.com', programa: 'propedeutico', channel: 'whatsapp' })
   })
 
-  it('2nd installment: safety net without the placeholder, and a polite fallback when there is no clear installment', async () => {
-    const soloLinea = ['Con gusto 🙌', '[[SEGUNDO_PAGO]]'].join('\n')
+  it('2nd installment: safety net without the placeholder; the platform text replaces the reply when it gives no link', async () => {
+    const soloLinea = ['Con gusto 🙌', '[[SEGUNDO_PAGO|correo=otra@gmail.com]]'].join('\n')
     const parts = parseBotOutput(soloLinea).messages
     expect(ensureLinkSlot(soloLinea, parts)).toEqual([...parts, LINK_BLOCK_CUOTA])
 
     process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ motivo: 'sin_cuota' }), { status: 200 })))
+    const texto = 'El enlace de su segunda cuota está en su cuenta 😊'
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ texto, motivo: 'en_su_cuenta' }), { status: 200 })))
     const db = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { phone: '584249999999', name: 'Otro' } }) }) }) }) }) }
     const out = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, soloLinea, parts, 'whatsapp')
-    expect(out.join('\n')).toContain(LINK_FALLBACK)
-    expect(out.join('\n')).not.toContain('{{')
+    expect(out).toEqual([texto])
+
+    // The platform does not answer: the polite fallback, never a placeholder
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('timeout') }))
+    const caida = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, soloLinea, parts, 'whatsapp')
+    expect(caida.join('\n')).toContain(LINK_FALLBACK)
+    expect(caida.join('\n')).not.toContain('{{')
   })
 })

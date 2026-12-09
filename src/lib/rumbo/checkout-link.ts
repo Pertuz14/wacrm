@@ -79,7 +79,7 @@ export function requestedMedia(raw: string): string[] {
 }
 
 /** Same safety net for the 2nd installment (cambio 25). */
-export const LINK_BLOCK_CUOTA = `👇 *El enlace de su segundo pago:*\n${LINK_PLACEHOLDER}\n🔒 Vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
+export const LINK_BLOCK_CUOTA = `👇 *El enlace de su segunda cuota:*\n${LINK_PLACEHOLDER}\n🔒 Vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
 
 /** The link lines added when the bot wrote the order but forgot `{{ENLACE_PAGO}}` (RUMBO.md, cambio 11). */
 export const LINK_BLOCK =`👇 *Su enlace de pago privado:*\n${LINK_PLACEHOLDER}\n🔒 El enlace es solo para usted y vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
@@ -164,11 +164,14 @@ export async function withCheckoutLink(
       const url = typeof r.data?.url === 'string' ? r.data.url : null
       const validUntil = typeof r.data?.vence_texto === 'string' ? r.data.vence_texto : ''
       if (r.ok && url) return fillLink(parts, { url, validUntil })
-      const motivo = r.data?.motivo === 'sin_cuota' ? 'no encontré una cuota pendiente con este teléfono ni con el correo que dio'
-        : r.data?.motivo === 'varias' ? 'tiene más de una cuota pendiente' : `sin respuesta de la plataforma (${r.status || 0})`
-      console.warn(`[rumbo] 2nd-installment link not created (${r.data?.motivo ?? r.status})`)
+      // The platform decided not to give a link in this chat (asks for the e-mail, asks again with the e-mail half
+      // hidden, or points to the account): its own text replaces the bot's whole reply. Expected, no alert.
+      const texto = typeof r.data?.texto === 'string' ? r.data.texto.trim().slice(0, 1000) : ''
+      if (r.ok && texto) return [texto]
+      const motivo = `sin respuesta de la plataforma (${r.status || 0})`
+      console.warn(`[rumbo] 2nd-installment link not created (${r.status})`)
       if (isTelegramConfigured()) {
-        await sendTelegramText(`⚠️ No se pudo crear el enlace del segundo pago: ${motivo}.\n👤 ${contact.name ?? ''} ${contact.phone ?? ''}${segundo.correo ? ` · ${segundo.correo}` : ''}\nEl bot le dijo que se lo envía en un momento: envíeselo usted.`)
+        await sendTelegramText(`⚠️ No se pudo crear el enlace de la segunda cuota: ${motivo}.\n👤 ${contact.name ?? ''} ${contact.phone ?? ''}${segundo.correo ? ` · ${segundo.correo}` : ''}\nEl bot le dijo que se lo envía en un momento: envíeselo usted.`)
       }
       return fillLink(parts, null)
     }

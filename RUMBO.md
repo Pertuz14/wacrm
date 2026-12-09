@@ -260,14 +260,19 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Orden al publicar:** primero el CRM, después la plataforma (si fuera al revés, unos minutos de avisos sin resumen).
 - **Archivos:** `src/lib/ai/payment-alerts.ts` (marcado «Rumbo (cambio 24)»).
 
-### 25. El enlace del segundo pago desde el bot (8-dic-2026, sin migración)
-- **Qué:** el bot escribe `[[SEGUNDO_PAGO|programa=…|correo=…]]` (los dos campos son opcionales) junto con `{{ENLACE_PAGO}}`
-  cuando la persona quiere hacer su segundo pago, en cualquier momento (antes de los recordatorios, el mismo día o ya
-  vencido). El CRM pide `POST /api/crm/cuota` a la plataforma con el teléfono del chat (y el correo, si lo dio): la
-  plataforma busca SU cuota pendiente y devuelve el mismo enlace de los recordatorios, válido al menos 3 días desde hoy.
-- **Si no hay una sola cuota clara** (`sin_cuota`, `varias`) o la plataforma no responde: la línea del enlace pasa a
-  «En un momento le envío el enlace para el pago 🙏» y a Gabriel le llega el aviso por Telegram con el motivo.
-- **Red de seguridad:** con `[[SEGUNDO_PAGO]]` y sin `{{ENLACE_PAGO}}`, el enlace va en un mensaje aparte al final
+### 25. El enlace de la segunda cuota desde el bot (8-dic-2026, sin migración)
+- **Qué:** el bot escribe `[[SEGUNDO_PAGO|correo=…|programa=…]]` junto con `{{ENLACE_PAGO}}` cuando la persona quiere
+  pagar su segunda cuota, en cualquier momento (antes de los recordatorios, el mismo día o ya vencida). El CRM pide
+  `POST /api/crm/cuota` a la plataforma con el teléfono y la conversación del chat y el correo que dio la persona.
+- **Dos llaves (las decide la plataforma, `lib/segunda-cuota.js`):** el chat tiene que estar comprobado (la compra se
+  hizo desde este chat, o escribe desde el número que pagó la primera parte o el registrado en la venta) **y** el
+  correo tiene que ser el de la venta. Con las dos, el enlace (el mismo de los recordatorios, válido al menos 3 días).
+- **Si no:** la plataforma devuelve un texto (`texto`) que **reemplaza toda la respuesta del bot**: pide el correo, lo
+  pregunta con el correo a medias («g•••50@gmail.com») si el chat es suyo pero el correo no coincide, o, si el chat no
+  está comprobado, siempre la misma respuesta («el enlace de su segunda cuota está en su cuenta…»). Sin aviso a Gabriel:
+  son casos esperados. Solo si la plataforma no responde: la línea del enlace pasa a «En un momento le envío el enlace
+  para el pago 🙏» y llega el aviso por Telegram.
+- **Red de seguridad:** con `[[SEGUNDO_PAGO…]]` y sin `{{ENLACE_PAGO}}`, el enlace va en un mensaje aparte al final
   (`LINK_BLOCK_CUOTA`), como en el cambio 11. Si en la misma respuesta hubiera `[[PEDIDO|…]]`, manda el pedido.
 - **Orden al publicar:** primero la plataforma (la ruta `/api/crm/cuota`), después el CRM y al final el bot.
 - **Archivos:** `src/lib/rumbo/checkout-link.ts` y su prueba.
