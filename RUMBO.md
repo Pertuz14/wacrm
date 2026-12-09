@@ -226,6 +226,9 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **4-dic-2026:** Hostinger marcó `minimatch` 11.0.9 (GHSA-3924-r96c-gp9w, baja: un `__proto__` en las opciones
   envenena la caché de patrones). Llega solo por `typescript-eslint` (desarrollo). El override que ya existía pasa a
   `"minimatch@>=7.0.0 <11.0.10": "^11.0.10"` (los `minimatch` 3 de eslint no se tocan). `npm audit` en 0.
+- **9-dic-2026:** Hostinger marcó `js-yaml` 4.3.2 (GHSA-2xrw-5p2q-h55j, alta: un YAML con alias repetidos en claves
+  agota la memoria). Llega solo por `@eslint/eslintrc` (desarrollo; el CRM no lee YAML de afuera). El override
+  `js-yaml` pasa de `^4.3.2` a `^4.3.3`. `npm audit` en 0.
 
 ### 22. La pieza del anuncio en el origen del contacto (4-dic-2026, migración 078)
 - **Por qué:** Gabriel quiere saber qué pieza de cada anuncio trae a cada persona. Los anuncios de Meta que llevan a la
