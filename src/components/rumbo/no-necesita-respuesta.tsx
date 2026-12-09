@@ -97,10 +97,11 @@ export function NoNecesitaRespuesta({
         disabled={saving}
         aria-label={t("marcar")}
         title={t("marcarAyuda")}
-        className="inline-flex h-7 items-center justify-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+        className="inline-flex h-7 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
       >
         <CheckCheck className="h-3.5 w-3.5" />
-        <span className="hidden sm:inline">{t("marcar")}</span>
+        {/* Con el chat angosto, solo el ícono (la barra se adapta a su contenedor: cambio 26 de RUMBO.md) */}
+        <span className="hidden @2xl:inline">{t("marcar")}</span>
       </button>
     );
   }
@@ -113,10 +114,10 @@ export function NoNecesitaRespuesta({
     <span
       title={detalle}
       aria-label={detalle}
-      className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground"
+      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs text-muted-foreground"
     >
       <CheckCheck className="h-3.5 w-3.5 text-primary" />
-      <span className="hidden max-w-40 truncate md:inline">{nombre ? t("atendidoPor", { name: nombre }) : t("atendido")}</span>
+      <span className="hidden max-w-40 truncate @2xl:inline">{nombre ? t("atendidoPor", { name: nombre }) : t("atendido")}</span>
     </span>
   );
 }

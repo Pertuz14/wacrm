@@ -277,6 +277,18 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Orden al publicar:** primero la plataforma (la ruta `/api/crm/cuota`), después el CRM y al final el bot.
 - **Archivos:** `src/lib/rumbo/checkout-link.ts` y su prueba.
 
+### 26. La barra de arriba de la conversación no se amontona (9-dic-2026, sin migración)
+- **Permiso:** Gabriel autorizó cambios de diseño del CRM para el lote del 8-dic («Ver cosas de diseño en teléfono y el
+  CRM (autorizo cambios)»).
+- **Qué:** en la tablet, con la lista y la ficha abiertas, el chat queda angosto y la barra de arriba se amontonaba:
+  «Expired» tapado por el botón de recargar, «No reply needed» y el nombre del asignado en dos líneas, y el nombre del
+  contacto desaparecía. Ahora la barra mide el ancho del **chat** (`@container`), no el de la pantalla: con poco
+  espacio quedan solo los íconos (con su nombre al apuntar y para el lector de pantalla), el contador de la sesión se
+  muestra entero o no se muestra, nada se parte en dos líneas y el nombre del contacto se recorta en vez de empujar.
+- **Archivos (del original):** `src/components/inbox/message-thread.tsx` (la cabecera, marcada con `Rumbo (RUMBO.md,
+  cambio 26)`) y el propio `src/components/rumbo/no-necesita-respuesta.tsx`. Solo clases de Tailwind y dos atributos
+  (`aria-label` y `title` del botón de asignar): ninguna lógica cambió.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
