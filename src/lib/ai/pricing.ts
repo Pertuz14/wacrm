@@ -174,7 +174,7 @@ const LONG_DATE_UTC = new Intl.DateTimeFormat('es-VE', {
 /**
  * One line per possible first-payment day, from today (Caracas) for the
  * next CUTOFF_TABLE_DAYS days, with its second-payment deadline:
- * `• Si el primer pago es el martes, 20 de octubre de 2026 → fecha de
+ * `• Si la primera cuota se paga el martes, 20 de octubre de 2026 → fecha de
  * corte: martes, 3 de noviembre de 2026`. Lets the assistant answer
  * "and if I pay on the 20th?" by copying, never by counting days.
  */
@@ -185,7 +185,7 @@ export function cutoffDateTable(now: Date = new Date()): string {
     const pay = new Date(Date.UTC(y, m - 1, d + i, 12))
     const cutoff = new Date(Date.UTC(y, m - 1, d + i + SECOND_PAYMENT_DAYS, 12))
     lines.push(
-      `• Si el primer pago es el ${LONG_DATE_UTC.format(pay)} → fecha de corte: ${LONG_DATE_UTC.format(cutoff)}`,
+      `• Si la primera cuota se paga el ${LONG_DATE_UTC.format(pay)} → fecha de corte: ${LONG_DATE_UTC.format(cutoff)}`,
     )
   }
   return lines.join('\n')

@@ -105,7 +105,7 @@ describe('Rumbo checkout link', () => {
 
   it("2nd installment (cambio 25): asks the platform for THIS customer's installment link, never an order", async () => {
     const raw = [
-      'Aquí tiene el enlace de su segundo pago 👇',
+      'Aquí tiene el enlace de su segunda cuota 👇',
       '{{ENLACE_PAGO}}',
       'Vale hasta el {{ENLACE_PAGO_VENCE}}.',
       '[[SEGUNDO_PAGO|correo=Ana@Gmail.com|programa=propedeutico]]',
