@@ -1,6 +1,6 @@
 // Rumbo a la U — local change (see RUMBO.md).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ensureLinkSlot, fillLink, LINK_BLOCK, LINK_BLOCK_CUOTA, LINK_FALLBACK, parsePedido, parseSegundoPago, requestedMedia, withCheckoutLink } from './checkout-link'
+import { AMOUNT_FALLBACK, ensureLinkSlot, fillAmount, fillLink, LINK_BLOCK, LINK_BLOCK_CUOTA, LINK_FALLBACK, needsAmount, parseBs, parsePedido, parseSegundoPago, requestedMedia, withCheckoutLink } from './checkout-link'
 import { parseBotOutput } from '@/lib/ai/bot-output'
 import { encodeMark } from '@/lib/leads/invisible-mark'
 
@@ -145,5 +145,52 @@ describe('Rumbo checkout link', () => {
     const caida = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, soloLinea, parts, 'whatsapp')
     expect(caida.join('\n')).toContain(LINK_FALLBACK)
     expect(caida.join('\n')).not.toContain('{{')
+  })
+
+  // RUMBO.md, cambio 28: the exact amount of the active link, with its own cents
+  describe('exact amount of the active link', () => {
+    const db = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { phone: '584121234567', name: 'Ana' } }) }) }) }) }) }
+    const target = { accountId: 'a', conversationId: 'c', contactId: 'k' }
+
+    it('fills {{MONTO_ENLACE}} and swaps a nearby figure for the exact one; other figures stay', () => {
+      expect(parseBs('25.164,37')).toBe(25164.37)
+      const out = fillAmount(['Hoy son {{MONTO_ENLACE}}.', 'A la tasa de hoy: Bs 25.120,00.', 'Las guías solas: Bs 9.300,00.'], 'Bs 25.164,37')
+      expect(out).toEqual(['Hoy son Bs 25.164,37.', 'A la tasa de hoy: Bs 25.164,37.', 'Las guías solas: Bs 9.300,00.'])
+      expect(fillAmount(['Son {{MONTO_ENLACE}}.'], null)).toEqual([`Son ${AMOUNT_FALLBACK}.`])
+      expect(needsAmount(['Hola'])).toBe(false)
+      expect(needsAmount(['Son Bs 25.120,00'])).toBe(true)
+    })
+
+    it('new link in this turn: the amount comes with it (one call, no extra one)', async () => {
+      process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+      const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: 'https://rumbouni.com/pagar/TOKEN', vence_texto: 'viernes 20 de noviembre', monto_bs_texto: 'Bs 25.164,37' }), { status: 201 }))
+      vi.stubGlobal('fetch', fetchSpy)
+      const raw = ['Monto de hoy: {{MONTO_ENLACE}}', RAW].join('\n')
+      const out = await withCheckoutLink(db as never, target, raw, parseBotOutput(raw).messages, 'whatsapp')
+      expect(out.join('\n')).toContain('Monto de hoy: Bs 25.164,37')
+      expect(fetchSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('later turn: asks the platform for the active link amount; without one, the fallback', async () => {
+      process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+      const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ programa: 'simadi', monto_usd: 30, monto_bs_texto: 'Bs 7.580,12' }), { status: 200 }))
+      vi.stubGlobal('fetch', fetchSpy)
+      const out = await withCheckoutLink(db as never, target, 'x', ['Su segunda cuota hoy es de {{MONTO_ENLACE}}.', 'Antes le dije Bs 7.550,00.'], 'whatsapp')
+      expect(out).toEqual(['Su segunda cuota hoy es de Bs 7.580,12.', 'Antes le dije Bs 7.580,12.'])
+      const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
+      expect(url).toMatch(/\/api\/crm\/monto$/)
+      expect(JSON.parse(String(init.body))).toMatchObject({ phone: '+584121234567', conversation_id: 'c' })
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ motivo: 'sin_enlace' }), { status: 200 })))
+      const sin = await withCheckoutLink(db as never, target, 'x', ['Hoy es de {{MONTO_ENLACE}}.', 'El paquete: Bs 12.000,00.'], 'whatsapp')
+      expect(sin).toEqual([`Hoy es de ${AMOUNT_FALLBACK}.`, 'El paquete: Bs 12.000,00.'])
+    })
+
+    it('a reply without amounts never calls the platform', async () => {
+      process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+      const fetchSpy = vi.fn()
+      vi.stubGlobal('fetch', fetchSpy)
+      expect(await withCheckoutLink(db as never, target, 'Hola', ['Hola, ¿en qué le ayudo?'], 'whatsapp')).toEqual(['Hola, ¿en qué le ayudo?'])
+      expect(fetchSpy).not.toHaveBeenCalled()
+    })
   })
 })

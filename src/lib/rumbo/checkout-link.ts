@@ -12,6 +12,13 @@
 //     → the private link of the customer's pending 2nd installment
 //       (RUMBO.md, cambio 25): the platform finds it by the chat's phone
 //       or by the purchase e-mail the customer gave, any day they want.
+//   `{{MONTO_ENLACE}}` (RUMBO.md, cambio 28)
+//     → the current amount of the customer's ACTIVE payment link, in
+//       bolívares with that link's own cents (the same figure the customer
+//       sees when copying the payment data). From this turn's new link, or
+//       asked to the platform (/api/crm/monto). Safety net: a bolívar figure
+//       the bot wrote itself that is within 3 % of that amount (the general
+//       price at the CRM's rate) is replaced by the exact one.
 //   [[ENVIAR:corto_simadi]]
 //     → after the reply, ask the platform to send that clip / fixed
 //       voice note to this conversation (the platform owns the
@@ -32,6 +39,11 @@ import { conversationSchoolRef } from '@/lib/leads/school-ref'
 export const LINK_PLACEHOLDER = '{{ENLACE_PAGO}}'
 export const VALID_UNTIL_PLACEHOLDER = '{{ENLACE_PAGO_VENCE}}'
 export const LINK_FALLBACK = 'En un momento le envío el enlace para el pago 🙏'
+export const AMOUNT_PLACEHOLDER = '{{MONTO_ENLACE}}'
+export const AMOUNT_FALLBACK = 'el monto exacto, con sus céntimos, lo verá en su enlace de pago'
+/** «Bs 25.164,37», «Bs. 25164,37», «Bs 25.164»: a bolívar figure written in the reply. */
+const BS_FIGURE_RE = /\bBs\.?\s?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/gi
+const NEAR = 0.03
 const PEDIDO_RE = /\[\[\s*PEDIDO\s*\|([^\]]*)\]\]/i
 const SEGUNDO_RE = /\[\[\s*SEGUNDO_PAGO\s*(?:\|([^\]]*))?\]\]/i
 const ENVIAR_RE = /\[\[\s*ENVIAR\s*:\s*([a-z_]{3,30})\s*\]\]/gi
@@ -106,6 +118,37 @@ export function fillLink(parts: string[], link: { url: string; validUntil: strin
   })
 }
 
+/** «25.164,37» → 25164.37 (null if it is not a number). */
+export function parseBs(text: string): number | null {
+  const n = Number(String(text).replace(/\./g, '').replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
+/**
+ * Put the exact amount of the active link in (`amount` = «Bs 25.164,37», or null when there is none).
+ * - `{{MONTO_ENLACE}}` → the amount, or the polite fallback.
+ * - A bolívar figure the bot wrote by itself within 3 % of the exact amount (the general price at the CRM's rate, or a
+ *   figure copied from an older message) becomes the exact one. Figures of other things (another product) stay.
+ */
+export function fillAmount(parts: string[], amount: string | null): string[] {
+  const exact = amount ? parseBs(amount.replace(/^Bs\.?\s?/i, '')) : null
+  return parts.map((part) => {
+    let out = part.split(AMOUNT_PLACEHOLDER).join(amount ?? AMOUNT_FALLBACK)
+    if (exact) {
+      out = out.replace(BS_FIGURE_RE, (whole: string, num: string) => {
+        const n = parseBs(num)
+        return n && Math.abs(n / exact - 1) <= NEAR ? (amount as string) : whole
+      })
+    }
+    return out
+  })
+}
+
+/** Does the reply need the active link's amount? (it asks for it, or it carries a bolívar figure) */
+export function needsAmount(parts: string[]): boolean {
+  return parts.some((p) => p.includes(AMOUNT_PLACEHOLDER) || new RegExp(BS_FIGURE_RE.source, 'i').test(p))
+}
+
 function secret(): string | null {
   const s = process.env.RUMBO_CHECKOUT_SECRET?.trim()
   return s && s.length >= 32 ? s : null
@@ -148,7 +191,40 @@ export async function withCheckoutLink(
   channel: string | null,
 ): Promise<string[]> {
   parts = ensureLinkSlot(raw, parts)
-  if (!parts.some((p) => p.includes(LINK_PLACEHOLDER) || p.includes(VALID_UNTIL_PLACEHOLDER))) return parts
+  const amountBox: { value: string | null } = { value: null }
+  const linked = parts.some((p) => p.includes(LINK_PLACEHOLDER) || p.includes(VALID_UNTIL_PLACEHOLDER))
+    ? await withLink(db, target, raw, parts, channel, amountBox)
+    : parts
+  if (!needsAmount(linked)) return linked
+  // No new link in this turn: the amount of the link the customer already has (if any)
+  if (!amountBox.value) amountBox.value = await activeLinkAmount(db, target, raw)
+  return fillAmount(linked, amountBox.value)
+}
+
+async function activeLinkAmount(db: SupabaseClient, target: Target, raw: string): Promise<string | null> {
+  try {
+    const contact = await contactOf(db, target)
+    const programa = parsePedido(raw)?.programa ?? parseSegundoPago(raw)?.programa
+    const r = await callPlatform('/api/crm/monto', {
+      phone: contact.phone,
+      conversation_id: target.conversationId,
+      ...(programa ? { programa } : {}),
+    }, 6_000)
+    return r.ok && typeof r.data?.monto_bs_texto === 'string' ? r.data.monto_bs_texto : null
+  } catch (err) {
+    console.warn('[rumbo] active link amount failed:', err)
+    return null
+  }
+}
+
+async function withLink(
+  db: SupabaseClient,
+  target: Target,
+  raw: string,
+  parts: string[],
+  channel: string | null,
+  amountBox: { value: string | null },
+): Promise<string[]> {
   try {
     const contact = await contactOf(db, target)
     const pedidoDeCompra = parsePedido(raw)
@@ -163,6 +239,7 @@ export async function withCheckoutLink(
       }, 8_000)
       const url = typeof r.data?.url === 'string' ? r.data.url : null
       const validUntil = typeof r.data?.vence_texto === 'string' ? r.data.vence_texto : ''
+      if (r.ok && typeof r.data?.monto_bs_texto === 'string') amountBox.value = r.data.monto_bs_texto
       if (r.ok && url) return fillLink(parts, { url, validUntil })
       // The platform decided not to give a link in this chat (asks for the e-mail, asks again with the e-mail half
       // hidden, or points to the account): its own text replaces the bot's whole reply. Expected, no alert.
@@ -190,6 +267,7 @@ export async function withCheckoutLink(
     }, 8_000)
     const url = typeof r.data?.url === 'string' ? r.data.url : null
     const validUntil = typeof r.data?.vence_texto === 'string' ? r.data.vence_texto : ''
+    if (r.ok && typeof r.data?.monto_bs_texto === 'string') amountBox.value = r.data.monto_bs_texto
     if (r.ok && url) return fillLink(parts, { url, validUntil })
     // Rumbo (RUMBO.md, cambio 27): 2 partes closed because the test is near (409). The platform's own text replaces
     // the reply (it offers the single payment); expected, no alert.

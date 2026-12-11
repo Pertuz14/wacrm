@@ -298,6 +298,11 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Archivos:** nuevo `src/lib/rumbo/boton-plantilla.ts` (+ prueba). En `src/app/api/whatsapp/webhook/route.ts`: 1 import y 1 línea antes de la respuesta automática (marcados).
 - **Además (archivos propios):** `[[INSCRITO|programa=simadi|ucab]]` en la respuesta del bot (cuando la persona ESCRIBE «Ya me inscribí») avisa a la plataforma (`POST …/api/crm/inscrito`) para que deje de recordarle la inscripción; `[[NO_CONTACTAR]]` también da de baja el teléfono en los avisos de fechas por WhatsApp (`POST …/api/crm/whatsapp-baja`); y si la plataforma rechaza un enlace en 2 partes porque la prueba está cerca (409 con `texto`), ese texto reemplaza la respuesta (ofrece el pago de contado) en vez de «En un momento le envío el enlace». En `after-reply.ts` y `checkout-link.ts`.
 
+### 28. El monto exacto del enlace en el bot (11-dic-2026, sin migración)
+- **Por qué:** cada enlace de pago tiene sus propios céntimos (así el Pago Móvil se confirma solo). El bot daba los bolívares del precio general (`{{P_…_BS}}`, a la tasa del CRM y sin esos céntimos): la persona veía un monto en el chat y otro al copiar los datos.
+- **Qué hace:** `{{MONTO_ENLACE}}` en la respuesta del bot se cambia por el monto actual de SU enlace de pago, con sus céntimos («Bs 25.164,37»). Si el enlace se creó en ese mismo turno, el monto viene con él (`monto_bs_texto` de `/api/crm/checkout` o `/api/crm/cuota`); si no, se pide a `POST {RUMBO_PLATFORM_URL}/api/crm/monto` (por el teléfono o la conversación; con dos programas y sin decir cuál, no adivina). Red de seguridad: una cifra en bolívares que el bot escribió por su cuenta, a menos de 3 % de ese monto, se cambia por la exacta; las de otros productos quedan igual. Sin enlace activo: «el monto exacto, con sus céntimos, lo verá en su enlace de pago».
+- **Archivos:** solo `src/lib/rumbo/checkout-link.ts` (+ pruebas en `checkout-link.test.ts`). Un turno sin montos no llama a nadie.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
