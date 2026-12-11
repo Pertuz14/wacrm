@@ -191,6 +191,10 @@ export async function withCheckoutLink(
     const url = typeof r.data?.url === 'string' ? r.data.url : null
     const validUntil = typeof r.data?.vence_texto === 'string' ? r.data.vence_texto : ''
     if (r.ok && url) return fillLink(parts, { url, validUntil })
+    // Rumbo (RUMBO.md, cambio 27): 2 partes closed because the test is near (409). The platform's own text replaces
+    // the reply (it offers the single payment); expected, no alert.
+    const cerrado = r.status === 409 && typeof r.data?.texto === 'string' ? r.data.texto.trim().slice(0, 1000) : ''
+    if (cerrado) return [cerrado]
     console.warn(`[rumbo] payment link not created (${r.status})`)
     if (isTelegramConfigured()) {
       await sendTelegramText(`⚠️ No se pudo crear el enlace de pago (${r.status || 'sin respuesta'}).\n👤 ${contact.name ?? ''} ${contact.phone ?? ''}\nEl bot le dijo que se lo envía en un momento: envíeselo usted.`)
