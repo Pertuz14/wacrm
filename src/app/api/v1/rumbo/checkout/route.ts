@@ -11,7 +11,7 @@
 //       ✅ Habilitar acceso button and the receipt), and the deal moves to
 //       «Pago por verificar». Response: { data: { alert_id } }
 //   { event: 'payment_submitted', kind: 'cuota', …, admin_url }
-//     → a Telegram text + the receipt («Segundo pago por verificar»); no button
+//     → a Telegram text + the receipt («Segunda cuota por verificar»); no button
 //       (it is not a new sale): the owner marks the payment in the platform.
 //   { event: 'checkout_abandoned', conversation_id, phone, name, summary }
 //     → a discreet Telegram line with a link to the conversation.
@@ -113,14 +113,14 @@ export async function POST(request: Request) {
         const lines = Object.entries(fields).map(([k, v]) => `${k.charAt(0).toUpperCase()}${k.slice(1)}: ${v}`)
         const adminUrl = /^https:\/\//.test(str(body.admin_url, 400)) ? str(body.admin_url, 400) : ''
         await sendTelegramText([
-          '💰 Segundo pago por verificar (enlace de pago)',
+          '💰 Segunda cuota por verificar (enlace de pago)',
           `👤 ${who}`,
           lines.join('\n'),
           'Verifíquelo en su banco y márquelo como pagado en la ficha del estudiante.',
           adminUrl ? `📝 ${adminUrl}` : '',
           link ? `🔗 ${link}` : '',
         ].filter(Boolean).join('\n\n'))
-        if (receipt) await sendTelegramImage({ ...receipt, fileName: 'comprobante.jpg', caption: `🧾 Segundo pago · ${who}` })
+        if (receipt) await sendTelegramImage({ ...receipt, fileName: 'comprobante.jpg', caption: `🧾 Segunda cuota · ${who}` })
       }
       return ok({ alert_id: null })
     }
