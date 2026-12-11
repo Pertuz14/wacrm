@@ -147,6 +147,53 @@ describe('Rumbo checkout link', () => {
     expect(caida.join('\n')).not.toContain('{{')
   })
 
+  // RUMBO.md, cambio 29: the link carries where the contact came from, so the sale is not «WhatsApp directo»
+  describe('origin of the contact with the link', () => {
+    const target = { accountId: 'a', conversationId: 'c', contactId: 'k' }
+    const contact = { maybeSingle: async () => ({ data: { phone: '584121234567', name: 'Ana' } }) }
+    const noMessages = { order: () => ({ limit: async () => ({ data: [], error: null }) }) }
+    const dbWith = (sources: () => Promise<{ data: unknown[] | null; error: unknown }>) => ({
+      from: (table: string) => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => (table === 'lead_sources' ? { order: () => ({ limit: sources }) } : table === 'messages' ? noMessages : contact),
+          }),
+        }),
+      }),
+    })
+
+    it('sends only { source, label, detail } of the latest real origin (no phone, no ad id inside it)', async () => {
+      process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+      const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: 'https://rumbouni.com/pagar/TOKEN', vence_texto: 'viernes 20 de noviembre' }), { status: 201 }))
+      vi.stubGlobal('fetch', fetchSpy)
+      const db = dbWith(async () => ({
+        data: [
+          { source: 'whatsapp', detail: null, ad_id: null, created_at: '2026-12-09T10:00:00Z' },
+          { source: 'anuncio_meta', detail: 'Vas al Propedéutico', ad_id: '120000111', created_at: '2026-12-03T10:00:00Z' },
+        ],
+        error: null,
+      }))
+      await withCheckoutLink(db as never, target, RAW, parseBotOutput(RAW).messages, 'whatsapp')
+      const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
+      const sent = JSON.parse(String(init.body))
+      expect(sent.origin).toEqual({ source: 'anuncio_meta', label: 'Anuncio de Meta', detail: 'Vas al Propedéutico' })
+      expect(sent).toMatchObject({ programa: 'SIMADI', phone: '+584121234567' })
+    })
+
+    it('if the origin lookup fails, the link still goes, without origin', async () => {
+      process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+      const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: 'https://rumbouni.com/pagar/TOKEN', vence_texto: 'viernes 20 de noviembre' }), { status: 201 }))
+      vi.stubGlobal('fetch', fetchSpy)
+      for (const sources of [async () => { throw new Error('db down') }, async () => ({ data: null, error: { message: 'x' } }), async () => ({ data: [], error: null })]) {
+        fetchSpy.mockClear()
+        const out = await withCheckoutLink(dbWith(sources) as never, target, RAW, parseBotOutput(RAW).messages, 'whatsapp')
+        expect(out[1]).toContain('https://rumbouni.com/pagar/TOKEN')
+        const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
+        expect(JSON.parse(String(init.body))).not.toHaveProperty('origin')
+      }
+    })
+  })
+
   // RUMBO.md, cambio 28: the exact amount of the active link, with its own cents
   describe('exact amount of the active link', () => {
     const db = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { phone: '584121234567', name: 'Ana' } }) }) }) }) }) }

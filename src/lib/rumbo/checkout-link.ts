@@ -19,6 +19,9 @@
 //       asked to the platform (/api/crm/monto). Safety net: a bolívar figure
 //       the bot wrote itself that is within 3 % of that amount (the general
 //       price at the CRM's rate) is replaced by the exact one.
+//   Origin (RUMBO.md, cambio 29): the link request also carries where the
+//     contact came from (`origin` = { source, label, detail }, lib/rumbo/origen.ts),
+//     so the sale keeps «Anuncio de Meta» instead of «WhatsApp directo».
 //   [[ENVIAR:corto_simadi]]
 //     → after the reply, ask the platform to send that clip / fixed
 //       voice note to this conversation (the platform owns the
@@ -35,6 +38,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { platformUrl } from '@/lib/ai/payment-alerts'
 import { sendTelegramText, isTelegramConfigured } from '@/lib/notifications/telegram'
 import { conversationSchoolRef } from '@/lib/leads/school-ref'
+import { contactOrigin } from '@/lib/rumbo/origen'
 
 export const LINK_PLACEHOLDER = '{{ENLACE_PAGO}}'
 export const VALID_UNTIL_PLACEHOLDER = '{{ENLACE_PAGO_VENCE}}'
@@ -256,9 +260,13 @@ async function withLink(
     // Allied school (RUMBO.md, cambio 13): the invisible code of the school link, read from the customer's first
     // messages. The platform checks it and charges the plan A price (10 % off); an unknown code changes nothing.
     const colegio = await conversationSchoolRef(db, target.conversationId)
+    // Rumbo (RUMBO.md, cambio 29): where the person came from (ad, web, TikTok…), so the sale the link turns into
+    // keeps it. Only { source, label, detail }; without it (none, or the lookup failed) the link goes as before.
+    const origin = await contactOrigin(db, target.accountId, target.contactId)
     const r = await callPlatform('/api/crm/checkout', {
       ...pedido,
       ...(colegio ? { colegio } : {}),
+      ...(origin ? { origin } : {}),
       phone: contact.phone,
       name: contact.name,
       contact_id: target.contactId,
