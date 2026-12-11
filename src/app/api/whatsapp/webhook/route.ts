@@ -1,5 +1,6 @@
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { forwardRumboButton } from '@/lib/rumbo/boton-plantilla' // Rumbo (RUMBO.md)
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl, downloadMedia } from '@/lib/whatsapp/meta-api'
 import { mirrorInboundMedia } from '@/lib/whatsapp/mirror-inbound-media'
@@ -1078,6 +1079,10 @@ async function processMessage(
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
   }
+
+  // Rumbo (RUMBO.md, cambio 27): a quick-reply tap on a Rumbo template
+  // (payload `rumbo_…`) goes to the platform, which acts and replies.
+  if (interactiveReplyId) await forwardRumboButton(identity.phone, interactiveReplyId)
 
   // AI auto-reply. Runs for inbound the deterministic flow runner did NOT
   // consume (flows win over the LLM), and only when the account has

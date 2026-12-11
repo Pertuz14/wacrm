@@ -292,6 +292,11 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
   cambio 26)`) y el propio `src/components/rumbo/no-necesita-respuesta.tsx`. Solo clases de Tailwind y dos atributos
   (`aria-label` y `title` del botón de asignar): ninguna lógica cambió.
 
+### 27. Los botones de las plantillas de Rumbo (11-dic-2026, sin migración, rama `rumbo/botones-plantillas`)
+- **Por qué no alcanza la API:** un toque en un botón de respuesta rápida de una plantilla («Ya me inscribí») llega como mensaje `button` con el identificador que eligió la plataforma al enviarla. La IA no contesta los toques (el webhook los salta) y ninguna API ni webhook saliente le avisa a la plataforma con la clave compartida.
+- **Qué hace:** si el identificador empieza por `rumbo_` (por ejemplo `rumbo_inscrito:simadi`), el CRM lo reenvía a `POST {RUMBO_PLATFORM_URL}/api/crm/boton` con `Authorization: Bearer RUMBO_CHECKOUT_SECRET` y el teléfono. La plataforma hace lo mismo que su botón (anota «Ya me inscribí») y responde por WhatsApp. Cualquier otro botón sigue igual.
+- **Archivos:** nuevo `src/lib/rumbo/boton-plantilla.ts` (+ prueba). En `src/app/api/whatsapp/webhook/route.ts`: 1 import y 1 línea antes de la respuesta automática (marcados).
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
