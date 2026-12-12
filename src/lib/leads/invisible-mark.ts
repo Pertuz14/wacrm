@@ -6,7 +6,10 @@
 // with U+200B / U+200C / U+200D / U+2060 as the digits 0–3. The start
 // says what the code is:
 //   * 3 3 — allied-school code (school-ref.ts), at the very end;
-//   * 3 2 — website visit code (Meta ads, capi), just before «(vi la web…)».
+//   * 3 2 — website visit code (Meta ads, capi), just before «(vi la web…)»;
+//   * 3 1 — Rumbo (RUMBO.md, cambio 30): short link of a post
+//     (rumbouni.com/r/<code>) + 1 letter of the network, just before
+//     «(vi una publicación)» or «(vi la web por una publicación)».
 // Each mark is its own run of invisible characters (visible text sits
 // between them), so they never merge.
 // ============================================================
@@ -19,6 +22,8 @@ const CODE_RE = new RegExp(`^[${MARK_ALPHABET}]{4,12}$`)
 export const MARK_START = {
   school: DIGITS[3] + DIGITS[3],
   visit: DIGITS[3] + DIGITS[2],
+  // Rumbo (RUMBO.md, cambio 30): same start as `publicacion` in marca-ref.js
+  publication: DIGITS[3] + DIGITS[1],
 } as const
 
 export type MarkKind = keyof typeof MARK_START
@@ -60,3 +65,6 @@ export function encodeMark(code: string, kind: MarkKind): string {
 
 /** Website visit code («(vi la web…)» links), or null. */
 export const readVisitCode = (text: string | null | undefined) => readMark(text, 'visit')
+
+/** Rumbo (RUMBO.md, cambio 30): short-link code of a post («(vi una publicación)» links), or null. */
+export const readPublicationCode = (text: string | null | undefined) => readMark(text, 'publication')

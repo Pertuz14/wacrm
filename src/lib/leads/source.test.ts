@@ -66,6 +66,30 @@ describe('classifyMessageMarker', () => {
     expect(classifyMessageMarker('Hola, quiero el paquete completo, soy del colegio San José (vi la web)')?.source).toBe('web')
   })
 
+  // Rumbo (RUMBO.md, cambio 30): the post short links and the free mini diagnostic are sources of their own
+  it('reads «(vi una publicación)» and «(vi la web por una publicación)» as a post', () => {
+    expect(classifyMessageMarker('Hola, quiero el paquete completo de preparación para el SIMADI (vi una publicación)')).toMatchObject({
+      source: 'publicacion',
+      detail: 'Hola, quiero el paquete completo de preparación para el SIMADI',
+    })
+    expect(classifyMessageMarker('Hola, quiero el Programa UCAB (vi la web por una publicación)')?.source).toBe('publicacion')
+    expect(classifyMessageMarker('Hola (vi una publicacion)')?.source).toBe('publicacion')
+  })
+
+  const MINI = 'Hola, hice el mini diagnóstico del SIMADI (área Ciencias de la Salud): Razonamiento verbal 3 de 5, Área 2 de 5. ¿Cómo me preparo?'
+  it('the free mini diagnostic is «diagnostico», with the area and never the results', () => {
+    const c = classifyMessageMarker(`${MINI} (vi la web)`)
+    expect(c).toMatchObject({ source: 'diagnostico', detail: 'Mini diagnóstico del SIMADI (área Ciencias de la Salud)' })
+    expect(c?.detail).not.toMatch(/de 5/)
+    expect(classifyMessageMarker('Hola, hice el mini diagnostico del SIMADI: 3 de 5 (vi la web)')?.detail).toBe('Mini diagnóstico del SIMADI')
+  })
+
+  it('the mini diagnostic from an ad or a post keeps that origin', () => {
+    expect(classifyMessageMarker(`${MINI} (vi la web por un anuncio)`)?.source).toBe('anuncio_meta')
+    expect(classifyMessageMarker(`${MINI} (vi la web por una publicación)`)?.source).toBe('publicacion')
+    expect(classifyInbound({ channel: 'whatsapp', isFirstInbound: true, text: `${MINI} (vi la web)`, waReferral: { source_type: 'ad', source_id: '9' } })?.source).toBe('anuncio_meta')
+  })
+
   it('ignores normal messages', () => {
     expect(classifyMessageMarker('Hola, quiero información')).toBeNull()
     expect(classifyMessageMarker('')).toBeNull()
@@ -145,6 +169,30 @@ describe('recordLeadSource', () => {
     expect(asked).toEqual(['abcdefgh23'])
     expect(inserts[0]).toMatchObject({ table: 'lead_sources', row: { source: 'anuncio_meta', visit_code: 'abcdefgh23', ad_piece: 'prope-reel' } })
     expect(String(inserts[1].row.note_text)).toContain('· pieza prope-reel')
+  })
+
+  // Rumbo (RUMBO.md, cambio 30): a post's short link straight to WhatsApp
+  it('a post short link stores its piece and shows piece and network in the note', async () => {
+    const { db, inserts } = fakeDb([])
+    const asked: string[] = []
+    const text = `Quiero la preparación${encodeMark('k7p2ma', 'publication')} (vi una publicación)`
+    await recordLeadSource(db, { ...args, text }, {
+      publicationPiece: async (code) => { asked.push(code); return { piece: 'reel-1612-analogias', network: 'instagram' } },
+      visitPiece: async () => { throw new Error('must not ask the visit') },
+    })
+    expect(asked).toEqual(['k7p2ma'])
+    expect(inserts[0]).toMatchObject({ table: 'lead_sources', row: { source: 'publicacion', ad_piece: 'reel-1612-analogias' } })
+    expect(inserts[0].row).not.toHaveProperty('visit_code')
+    expect(String(inserts[1].row.note_text)).toContain('· pieza reel-1612-analogias · Instagram')
+  })
+
+  it('a post without an answer from the platform (or without the mark) stays «publicacion» without a piece', async () => {
+    for (const text of [`Quiero la guía${encodeMark('k7p2ma', 'publication')} (vi una publicación)`, 'Quiero la guía (vi una publicación)']) {
+      const { db, inserts } = fakeDb([])
+      await recordLeadSource(db, { ...args, text }, { publicationPiece: async () => null })
+      expect(inserts[0]).toMatchObject({ row: { source: 'publicacion' } })
+      expect(inserts[0].row).not.toHaveProperty('ad_piece')
+    }
   })
 
   it('a plain web visit does not ask for a piece', async () => {

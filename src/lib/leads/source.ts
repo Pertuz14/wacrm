@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { MetaReferral } from '@/lib/whatsapp/unsupported-message'
 import { readSchoolRef, schoolRefNote, stripSchoolRef } from './school-ref'
-import { readVisitCode } from './invisible-mark'
+import { readPublicationCode, readVisitCode } from './invisible-mark'
 import { fetchVisitPiece } from '@/lib/meta/visit-data'
+// Rumbo (RUMBO.md, cambio 30): the piece and network of a post's short link
+import { fetchPublicationPiece, POST_NETWORKS, type PostPiece, type PostNetwork } from '@/lib/rumbo/publicacion'
 
 // ============================================================
 // Where a customer came from (migration 055, table lead_sources).
@@ -24,6 +26,8 @@ export type LeadSource =
   | 'anuncio_meta'
   | 'publicacion'
   | 'web'
+  // Rumbo (RUMBO.md, cambio 30): the free SIMADI mini diagnostic of the web (migration 079 adds its tag label)
+  | 'diagnostico'
   | 'colegio'
   | 'tiktok'
   | 'instagram'
@@ -34,13 +38,14 @@ export type LeadSource =
   | 'otro'
   | 'sin_dato'
 
-/** Same labels as lead_source_label() in migration 055. */
+/** Same labels as lead_source_label() in migrations 055, 074 and 079. */
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   anuncio_instagram: 'Anuncio de Instagram',
   anuncio_facebook: 'Anuncio de Facebook',
   anuncio_meta: 'Anuncio de Meta',
   publicacion: 'Publicación de Facebook o Instagram',
   web: 'Página web',
+  diagnostico: 'Diagnóstico gratis (web)',
   colegio: 'Colegio (diagnóstico)',
   tiktok: 'TikTok',
   instagram: 'Instagram',
@@ -121,10 +126,26 @@ export function classifyInstagramReferral(referral: IgReferral | null | undefine
  */
 const SCHOOL_ASK = /\bescribo de(sde)? (un|el) colegio\b|\bdiagnostico para (5|quinto|colegios)\b/
 
+/**
+ * Rumbo (RUMBO.md, cambio 30): the free SIMADI mini diagnostic of the web writes «Hola, hice el mini diagnóstico del
+ * SIMADI (área X): … (vi la web)». Only with the plain «(vi la web)»: a visit from an ad keeps its ad origin.
+ */
+const MINI_DIAGNOSTIC = /\bhice el mini diagnostico\b/
+const DIAGNOSTIC_AREA = /\(\s*[áa]rea\s+([^():]{2,60}?)\s*\)/i
+
+/** «Mini diagnóstico del SIMADI (área Ciencias de la Salud)»: the area only, never the person's results. */
+function diagnosticDetail(asked: string | null): string {
+  const area = clean((asked ?? '').match(DIAGNOSTIC_AREA)?.[1], 60)
+  return area ? `Mini diagnóstico del SIMADI (área ${area})` : 'Mini diagnóstico del SIMADI'
+}
+
 /** Known "(vi X)" names → origin. */
 const MARKERS: [RegExp, LeadSource][] = [
   // rumbouni.com opened from a Meta ad (?utm_source=meta or fbclid): «(vi la web por un anuncio)»
   [/^(la )?web (por|desde) (un|el) anuncio$/, 'anuncio_meta'],
+  // Rumbo (RUMBO.md, cambio 30): a post's short link, straight to WhatsApp or through the web
+  [/^(una )?publicacion$/, 'publicacion'],
+  [/^(la )?web (por|desde) (una|la) publicacion$/, 'publicacion'],
   [/^(la )?(web|pagina( web)?|sitio( web)?|rumbouni(\.com)?)$/, 'web'],
   [/^(en )?tik ?tok$/, 'tiktok'],
   [/^(en )?(instagram|ig|insta)$/, 'instagram'],
@@ -148,6 +169,7 @@ export function classifyMessageMarker(text: string | null | undefined): Classifi
     for (const [re, source] of MARKERS) {
       if (!re.test(name)) continue
       if (source === 'web' && SCHOOL_ASK.test(normalize(asked ?? ''))) return result('colegio', asked)
+      if (source === 'web' && MINI_DIAGNOSTIC.test(normalize(asked ?? ''))) return result('diagnostico', diagnosticDetail(asked))
       return result(source, asked)
     }
     return result('otro', clean(match[1], 60))
@@ -190,12 +212,14 @@ export function classifyInbound(args: Omit<RecordLeadSourceArgs, 'accountId' | '
 /**
  * Contact note shown in the CRM, e.g. "📍 Origen: Anuncio de Instagram «…» (ID del anuncio 123)".
  * Rumbo (RUMBO.md, cambio 22): a web visit from a Meta ad adds its piece, "· pieza prope-reel".
+ * Rumbo (RUMBO.md, cambio 30): a post's short link adds its network too, "· pieza reel-1 · Instagram".
  */
-export function originNote(c: ClassifiedSource, piece: string | null = null): string {
+export function originNote(c: ClassifiedSource, piece: string | null = null, network: PostNetwork | null = null): string {
   const parts = [`📍 Origen: ${LEAD_SOURCE_LABELS[c.source]}`]
   if (c.detail) parts.push(`«${c.detail}»`)
   if (c.adId) parts.push(`(ID del anuncio ${c.adId})`)
   if (piece) parts.push(`· pieza ${piece}`)
+  if (network) parts.push(`· ${POST_NETWORKS[network]}`)
   return parts.join(' ')
 }
 
@@ -289,7 +313,11 @@ export async function recordLeadSource(
   db: SupabaseClient,
   args: RecordLeadSourceArgs,
   // Rumbo (RUMBO.md, cambio 22): asks the platform for the ad piece of a web visit (replaceable in tests)
-  opts: { visitPiece?: (visitCode: string) => Promise<string | null> } = {},
+  // Rumbo (RUMBO.md, cambio 30): and for the piece and network of a post's short link
+  opts: {
+    visitPiece?: (visitCode: string) => Promise<string | null>
+    publicationPiece?: (code: string) => Promise<PostPiece | null>
+  } = {},
 ): Promise<void> {
   await recordSchoolRef(db, args)
   try {
@@ -340,10 +368,13 @@ export async function recordLeadSource(
     // Website visit code (Meta ad → web → WhatsApp), for the Conversions API (migration 075)
     const visitCode = args.channel === 'whatsapp' ? readVisitCode(args.text) : null
     // Rumbo (RUMBO.md, cambio 22): the ad piece of that visit (utm_content), migration 078
+    // Rumbo (RUMBO.md, cambio 30): a post's short link (invisible mark «3 1») → its piece and network
+    const postCode = args.channel === 'whatsapp' && found.source === 'publicacion' ? readPublicationCode(args.text) : null
+    const post = postCode ? await (opts.publicationPiece ?? fetchPublicationPiece)(postCode).catch(() => null) : null
     const piece =
       visitCode && found.source === 'anuncio_meta'
         ? await (opts.visitPiece ?? fetchVisitPiece)(visitCode).catch(() => null)
-        : null
+        : (post?.piece ?? null)
     const full = { ...row, ...(visitCode ? { visit_code: visitCode } : {}), ...(piece ? { ad_piece: piece } : {}) }
     let { error } = await db.from('lead_sources').insert(full)
     // Before migrations 075/078 the columns do not exist: keep the origin anyway
@@ -358,7 +389,7 @@ export async function recordLeadSource(
         account_id: args.accountId,
         contact_id: args.contactId,
         user_id: args.userId,
-        note_text: originNote(found, piece),
+        note_text: originNote(found, piece, post?.network ?? null),
       })
     }
   } catch (err) {
