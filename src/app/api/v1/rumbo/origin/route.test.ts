@@ -9,7 +9,7 @@ const ROWS: Record<string, Record<string, unknown>[]> = {
     { id: 'k2', account_id: 'otra-cuenta', phone: '584125550000', phone_normalized: '584125550000', name: 'Otra' },
   ],
   lead_sources: [
-    { account_id: 'account-1', contact_id: 'k1', source: 'anuncio_meta', detail: 'Vas al Propedéutico', ad_id: '120000111', created_at: '2026-12-01T10:00:00Z' },
+    { account_id: 'account-1', contact_id: 'k1', source: 'anuncio_meta', detail: 'Vas al Propedéutico', ad_id: '120000111', ad_piece: 'prope-reel', first_message: 'Hola, soy Ana', created_at: '2026-12-01T10:00:00Z' },
     { account_id: 'otra-cuenta', contact_id: 'k2', source: 'web', detail: null, ad_id: null, created_at: '2026-12-01T10:00:00Z' },
   ],
 }
@@ -48,10 +48,16 @@ const call = (body: unknown) => POST(new Request('https://x.test/api/v1/rumbo/or
 }))
 
 describe('POST /api/v1/rumbo/origin (cambio 29)', () => {
-  it('returns only source, label and detail of the contact of the key’s account', async () => {
+  it('returns only the origin (with its ad and piece, cambio 30) of the contact of the key’s account', async () => {
     const res = await call({ phone: '584121234567' })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ data: { origin: { source: 'anuncio_meta', label: 'Anuncio de Meta', detail: 'Vas al Propedéutico' } } })
+    const body = await res.json()
+    expect(body).toEqual({ data: { origin: {
+      source: 'anuncio_meta', label: 'Anuncio de Meta', detail: 'Vas al Propedéutico',
+      ad_id: '120000111', ad_title: 'Vas al Propedéutico', ad_piece: 'prope-reel',
+    } } })
+    // Nothing personal: not the name, the phone, the contact id or the first message
+    expect(JSON.stringify(body)).not.toMatch(/Ana|584121234567|k1|Hola/)
     expect(mocks.filters).toContainEqual(['contacts', 'account_id', 'account-1'])
   })
 

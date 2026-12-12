@@ -17,7 +17,7 @@ export interface SaleOrigin {
   adId: string | null
 }
 
-interface LeadSourceRow {
+export interface LeadSourceRow {
   source: string
   detail: string | null
   ad_id: string | null
@@ -26,11 +26,20 @@ interface LeadSourceRow {
 
 const WEAK = new Set(['whatsapp', 'sin_dato'])
 
-/** Pick the origin from the contact's arrivals (any order). Exported for tests. */
-export function pickSaleOrigin(rows: LeadSourceRow[]): SaleOrigin | null {
+/**
+ * The arrival that counts as the origin (any order), or null.
+ * Rumbo (RUMBO.md, cambio 30): exported so src/lib/rumbo/origen.ts reads the extra columns of the same row.
+ */
+export function pickSaleRow<T extends LeadSourceRow>(rows: T[]): T | null {
   if (!rows.length) return null
   const sorted = [...rows].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-  const row = sorted.find((r) => !WEAK.has(r.source)) ?? sorted[0]
+  return sorted.find((r) => !WEAK.has(r.source)) ?? sorted[0]
+}
+
+/** Pick the origin from the contact's arrivals (any order). Exported for tests. */
+export function pickSaleOrigin(rows: LeadSourceRow[]): SaleOrigin | null {
+  const row = pickSaleRow(rows)
+  if (!row) return null
   const source = (Object.prototype.hasOwnProperty.call(LEAD_SOURCE_LABELS, row.source) ? row.source : 'otro') as LeadSource
   return { source, label: LEAD_SOURCE_LABELS[source], detail: row.detail ?? null, adId: row.ad_id ?? null }
 }

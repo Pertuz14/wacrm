@@ -162,21 +162,26 @@ describe('Rumbo checkout link', () => {
       }),
     })
 
-    it('sends only { source, label, detail } of the latest real origin (no phone, no ad id inside it)', async () => {
+    // Cambio 30: plus the ad id, its headline and the piece (never the phone or the name inside the origin)
+    it('sends the latest real origin with its ad and piece (no phone or name inside it)', async () => {
       process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
       const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: 'https://rumbouni.com/pagar/TOKEN', vence_texto: 'viernes 20 de noviembre' }), { status: 201 }))
       vi.stubGlobal('fetch', fetchSpy)
       const db = dbWith(async () => ({
         data: [
           { source: 'whatsapp', detail: null, ad_id: null, created_at: '2026-12-09T10:00:00Z' },
-          { source: 'anuncio_meta', detail: 'Vas al Propedéutico', ad_id: '120000111', created_at: '2026-12-03T10:00:00Z' },
+          { source: 'anuncio_meta', detail: 'Vas al Propedéutico', ad_id: '120000111', ad_piece: 'prope-reel', created_at: '2026-12-03T10:00:00Z' },
         ],
         error: null,
       }))
       await withCheckoutLink(db as never, target, RAW, parseBotOutput(RAW).messages, 'whatsapp')
       const [, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit]
       const sent = JSON.parse(String(init.body))
-      expect(sent.origin).toEqual({ source: 'anuncio_meta', label: 'Anuncio de Meta', detail: 'Vas al Propedéutico' })
+      expect(sent.origin).toEqual({
+        source: 'anuncio_meta', label: 'Anuncio de Meta', detail: 'Vas al Propedéutico',
+        ad_id: '120000111', ad_title: 'Vas al Propedéutico', ad_piece: 'prope-reel',
+      })
+      expect(JSON.stringify(sent.origin)).not.toMatch(/584121234567|Ana/)
       expect(sent).toMatchObject({ programa: 'SIMADI', phone: '+584121234567' })
     })
 
