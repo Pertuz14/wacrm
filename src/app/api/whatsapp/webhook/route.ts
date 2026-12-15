@@ -1,3 +1,4 @@
+import { isPlaceholderName } from '@/lib/rumbo/nombre-contacto' // Rumbo (RUMBO.md, cambio 31)
 import { NextResponse, after } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { forwardRumboButton } from '@/lib/rumbo/boton-plantilla' // Rumbo (RUMBO.md)
@@ -1394,7 +1395,9 @@ function contactIdentityPatch(
   // on every inbound message from a contact with no WhatsApp profile
   // name.
   const name = identity.name || identity.waUsername
-  if (name && name !== existing.name) patch.name = name
+  // Rumbo (RUMBO.md, cambio 31): the profile name only fills a blank or phone-like name; it no
+  // longer overwrites the student's name set at the sale.
+  if (name && name !== existing.name && isPlaceholderName(existing.name)) patch.name = name
 
   if (identity.waUserId && identity.waUserId !== existing.wa_user_id) {
     patch.wa_user_id = identity.waUserId

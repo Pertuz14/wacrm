@@ -35,6 +35,8 @@ import { SendMessageError } from '@/lib/whatsapp/send-message';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { loadPricing } from '@/lib/ai/exchange-rate';
 import { closeWonDeal, programFromText } from '@/lib/ai/pipeline-sync';
+// Rumbo (RUMBO.md, cambio 31): the contact takes the student's name
+import { renameContactForSale } from '@/lib/rumbo/nombre-venta';
 
 const CURRENCIES = ['USD', 'USDT', 'VES'] as const;
 type Currency = (typeof CURRENCIES)[number];
@@ -99,6 +101,8 @@ export async function POST(request: Request) {
 
     // Finds the contact by phone (creating it if new) and renames it.
     const resolved = await resolveConversationByPhone(ctx.supabase, ctx.accountId, phone, name);
+    // Rumbo (cambio 31): an existing contact keeps its WhatsApp/nickname name unless we rename it here.
+    await renameContactForSale(ctx.supabase, ctx.accountId, resolved.contactId, name);
 
     const deal = await closeWonDeal(ctx.supabase, {
       accountId: ctx.accountId,
