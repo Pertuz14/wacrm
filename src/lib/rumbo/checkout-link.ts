@@ -97,6 +97,13 @@ export function requestedMedia(raw: string): string[] {
 /** Same safety net for the 2nd installment (cambio 25). */
 export const LINK_BLOCK_CUOTA = `👇 *El enlace de su segunda cuota:*\n${LINK_PLACEHOLDER}\n🔒 Vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
 
+/**
+ * Rumbo (RUMBO.md, cambio 32): the bot asked for a NEW purchase link but this chat owes its 2nd installment of that
+ * program, so the platform answered with the link of the installment (`segundo_pago: true`, 9-dic-2026). The bot's reply
+ * (the summary of a new purchase) would not match that link, so the whole reply is replaced by this one.
+ */
+export const TEXTO_CUOTA_EN_VEZ_DE_COMPRA = `¡Con gusto! 🙌 Tiene pendiente su segunda cuota, así que este es el enlace de pago de su segunda cuota:\n\n👇 *Su enlace de pago de la segunda cuota:*\n${LINK_PLACEHOLDER}\n\nÁbralo, elija cómo pagar y, en el paso 3 (*Su comprobante*), suba la captura del pago y los últimos 6 números de la referencia.\n🔒 Vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.\n\nSi lo que desea es comprar para otro estudiante, dígamelo y le preparo su enlace de pago 😊`
+
 /** The link lines added when the bot wrote the order but forgot `{{ENLACE_PAGO}}` (RUMBO.md, cambio 11). */
 export const LINK_BLOCK =`👇 *Su enlace de pago privado:*\n${LINK_PLACEHOLDER}\n🔒 El enlace es solo para usted y vale hasta el *${VALID_UNTIL_PLACEHOLDER}*.`
 
@@ -276,6 +283,8 @@ async function withLink(
     const url = typeof r.data?.url === 'string' ? r.data.url : null
     const validUntil = typeof r.data?.vence_texto === 'string' ? r.data.vence_texto : ''
     if (r.ok && typeof r.data?.monto_bs_texto === 'string') amountBox.value = r.data.monto_bs_texto
+    // Rumbo (RUMBO.md, cambio 32): the platform gave the link of the 2nd installment this chat owes, not a new purchase
+    if (r.ok && url && r.data?.segundo_pago === true) return fillLink([TEXTO_CUOTA_EN_VEZ_DE_COMPRA], { url, validUntil })
     if (r.ok && url) return fillLink(parts, { url, validUntil })
     // Rumbo (RUMBO.md, cambio 27): 2 partes closed because the test is near (409). The platform's own text replaces
     // the reply (it offers the single payment); expected, no alert.

@@ -1,6 +1,6 @@
 // Rumbo a la U — local change (see RUMBO.md).
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AMOUNT_FALLBACK, ensureLinkSlot, fillAmount, fillLink, LINK_BLOCK, LINK_BLOCK_CUOTA, LINK_FALLBACK, needsAmount, parseBs, parsePedido, parseSegundoPago, requestedMedia, withCheckoutLink } from './checkout-link'
+import { AMOUNT_FALLBACK, TEXTO_CUOTA_EN_VEZ_DE_COMPRA, ensureLinkSlot, fillAmount, fillLink, LINK_BLOCK, LINK_BLOCK_CUOTA, LINK_FALLBACK, needsAmount, parseBs, parsePedido, parseSegundoPago, requestedMedia, withCheckoutLink } from './checkout-link'
 import { parseBotOutput } from '@/lib/ai/bot-output'
 import { encodeMark } from '@/lib/leads/invisible-mark'
 
@@ -145,6 +145,26 @@ describe('Rumbo checkout link', () => {
     const caida = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, soloLinea, parts, 'whatsapp')
     expect(caida.join('\n')).toContain(LINK_FALLBACK)
     expect(caida.join('\n')).not.toContain('{{')
+  })
+
+  // RUMBO.md, cambio 32 (15-dic-2026): a new-purchase request from a chat that owes its 2nd installment
+  it('a new-purchase request answered with the installment link (segundo_pago) gets the installment text, not the purchase summary', async () => {
+    process.env.RUMBO_CHECKOUT_SECRET = 'x'.repeat(40)
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ url: 'https://rumbouni.com/pagar/CUOTA', vence_texto: 'viernes 18 de diciembre', segundo_pago: true, monto_bs_texto: 'Bs 3.500,00' }), { status: 201 }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const db = { from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { phone: '584145550001', name: 'Cecilia' } }) }) }) }) }) }
+    const out = await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, RAW, parseBotOutput(RAW).messages, 'whatsapp')
+    expect(out).toHaveLength(1)
+    expect(out[0]).toContain('https://rumbouni.com/pagar/CUOTA')
+    expect(out[0]).toContain('viernes 18 de diciembre')
+    expect(out[0]).toContain('segunda cuota')
+    expect(out[0]).not.toMatch(/Resumen de su compra|\{\{|\[\[/)
+    expect(TEXTO_CUOTA_EN_VEZ_DE_COMPRA).toContain('otro estudiante')
+    // `nueva=si` (the customer said it is another student's purchase) travels to the platform with the order
+    const conNueva = RAW.replace('|area=', '|nueva=si|area=')
+    await withCheckoutLink(db as never, { accountId: 'a', conversationId: 'c', contactId: 'k' }, conNueva, parseBotOutput(conNueva).messages, 'whatsapp')
+    const [, init] = fetchSpy.mock.calls[1] as unknown as [string, RequestInit]
+    expect(JSON.parse(String(init.body))).toMatchObject({ nueva: 'si' })
   })
 
   // RUMBO.md, cambio 29: the link carries where the contact came from, so the sale is not «WhatsApp directo»

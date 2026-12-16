@@ -332,6 +332,11 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **Qué hace:** `POST /api/v1/sales` renombra el contacto (de la cuenta de la clave) al nombre recibido, limpio (espacios, 120 caracteres, al menos 2 letras). El nombre de perfil de WhatsApp solo rellena un nombre vacío o parecido a un teléfono; ya no pisa un nombre real. La venta sin confirmar no llama a este endpoint, así que no cambia nada.
 - **Archivos:** nuevos `src/lib/rumbo/nombre-venta.ts` y `src/lib/rumbo/nombre-contacto.ts` (+ sus pruebas); en `src/app/api/v1/sales/route.ts` 1 import y 2 líneas; en `src/app/api/whatsapp/webhook/route.ts` 1 import y la condición de `patch.name` (marcados «cambio 31»).
 
+### 32. Una compra pedida por un chat que debe su segunda cuota (15-dic-2026, sin migración, rama `feat/enlaces`)
+- **Por qué:** desde el 9-dic la plataforma responde a `POST /api/crm/checkout` con el enlace de la cuota (`segundo_pago: true`) cuando ese chat debe su 2.ª cuota del mismo programa; evita una venta duplicada (incidente Pinto). Pero el CRM ponía ese enlace dentro del resumen de una compra nueva («Resumen de su compra… esta es la primera cuota…»), y quien leía creía que era otra compra.
+- **Qué hace:** con `segundo_pago: true` la respuesta del bot se reemplaza entera por un texto de segunda cuota (`TEXTO_CUOTA_EN_VEZ_DE_COMPRA`: el enlace de pago de la segunda cuota, en qué paso sube la captura y «si es la compra de otro estudiante, dígamelo»). Además `[[PEDIDO|…|nueva=si]]` viaja a la plataforma sin cambios (el cuerpo del pedido ya se reenvía entero): ahí se crea una compra nueva aunque el chat deba una cuota. Sin ese campo, nada cambia.
+- **Archivos:** `src/lib/rumbo/checkout-link.ts` y su prueba. Va con el cambio de la plataforma (rama `feat/enlaces`: `nueva=si`); orden al publicar: plataforma, CRM y al final el bot.
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
