@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { MetaReferral } from '@/lib/whatsapp/unsupported-message'
 import { readSchoolRef, schoolRefNote, stripSchoolRef } from './school-ref'
 import { readPublicationCode, readVisitCode } from './invisible-mark'
-import { fetchVisitPiece } from '@/lib/meta/visit-data'
+import { fetchVisitByTouch, fetchVisitPiece, type VisitTouch } from '@/lib/meta/visit-data'
 // Rumbo (RUMBO.md, cambio 30): the piece and network of a post's short link
 import { fetchPublicationPiece, POST_NETWORKS, type PostPiece, type PostNetwork } from '@/lib/rumbo/publicacion'
 
@@ -316,6 +316,7 @@ export async function recordLeadSource(
   // Rumbo (RUMBO.md, cambio 30): and for the piece and network of a post's short link
   opts: {
     visitPiece?: (visitCode: string) => Promise<string | null>
+    visitByTouch?: (text: string) => Promise<VisitTouch | null>
     publicationPiece?: (code: string) => Promise<PostPiece | null>
   } = {},
 ): Promise<void> {
@@ -366,15 +367,28 @@ export async function recordLeadSource(
       is_first_touch: !last,
     }
     // Website visit code (Meta ad → web → WhatsApp), for the Conversions API (migration 075)
-    const visitCode = args.channel === 'whatsapp' ? readVisitCode(args.text) : null
+    const markedVisit = args.channel === 'whatsapp' ? readVisitCode(args.text) : null
+    // Rumbo (RUMBO.md, cambio 33): some phones strip the invisible mark. An ad message that arrives without it asks the
+    // platform for the WhatsApp tap that produced it (space pattern → greeting → time, only if unambiguous)
+    const touch =
+      !markedVisit && args.channel === 'whatsapp' && found.source === 'anuncio_meta'
+        ? await (opts.visitByTouch ?? fetchVisitByTouch)(args.text ?? '').catch(() => null)
+        : null
+    if (touch) console.log(`[lead source] ad visit recovered by ${touch.method}`)
+    const visitCode = markedVisit ?? touch?.visit ?? null
     // Rumbo (RUMBO.md, cambio 22): the ad piece of that visit (utm_content), migration 078
     // Rumbo (RUMBO.md, cambio 30): a post's short link (invisible mark «3 1») → its piece and network
     const postCode = args.channel === 'whatsapp' && found.source === 'publicacion' ? readPublicationCode(args.text) : null
     const post = postCode ? await (opts.publicationPiece ?? fetchPublicationPiece)(postCode).catch(() => null) : null
     const piece =
-      visitCode && found.source === 'anuncio_meta'
-        ? await (opts.visitPiece ?? fetchVisitPiece)(visitCode).catch(() => null)
-        : (post?.piece ?? null)
+      touch
+        ? touch.piece
+        : visitCode && found.source === 'anuncio_meta'
+          ? await (opts.visitPiece ?? fetchVisitPiece)(visitCode).catch(() => null)
+          : (post?.piece ??
+            // Rumbo (RUMBO.md, cambio 33): a Click-to-WhatsApp / Instagram ad brings its ad id in Meta's referral (exact,
+            // nothing of ours involved): it is the piece, so the report counts direct ads like web ones
+            (found.adId && /^anuncio_/.test(found.source) && /^[0-9]{5,30}$/.test(found.adId) ? found.adId : null))
     const full = { ...row, ...(visitCode ? { visit_code: visitCode } : {}), ...(piece ? { ad_piece: piece } : {}) }
     let { error } = await db.from('lead_sources').insert(full)
     // Before migrations 075/078 the columns do not exist: keep the origin anyway

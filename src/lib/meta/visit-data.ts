@@ -49,3 +49,37 @@ export async function fetchVisitPiece(visitCode: string, fetcher: typeof fetch =
   const piece = (await askPlatform(visitCode, fetcher, 2000))?.pieza
   return typeof piece === 'string' && AD_PIECE_RE.test(piece) ? piece : null
 }
+
+/** Rumbo (RUMBO.md, cambio 33): the website visit behind an ad message that lost its invisible mark. */
+export interface VisitTouch {
+  visit: string
+  piece: string | null
+  method: 'espacios' | 'saludo' | 'hora'
+}
+
+/**
+ * Some phones strip zero-width characters, so «(vi la web por un anuncio)» can arrive without the visit code. The
+ * platform keeps each WhatsApp tap with its space pattern and greeting (POST /api/crm/meta-toque, same shared secret)
+ * and answers only when one tap fits. Waits 2 s at most; never throws.
+ */
+export async function fetchVisitByTouch(text: string, fetcher: typeof fetch = fetch, at: Date = new Date()): Promise<VisitTouch | null> {
+  const key = process.env.RUMBO_CHECKOUT_SECRET?.trim()
+  if (!key || key.length < 32 || !text || text.length > 2000) return null
+  try {
+    const res = await fetcher(`${platformUrl()}/api/crm/meta-toque`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify({ texto: text, hora: at.toISOString() }),
+      signal: AbortSignal.timeout(2000),
+    })
+    if (!res.ok) return null
+    const d = (await res.json().catch(() => null)) as Record<string, unknown> | null
+    const visit = typeof d?.visita === 'string' && VISIT_RE.test(d.visita) ? d.visita : null
+    const method = d?.metodo === 'espacios' || d?.metodo === 'saludo' || d?.metodo === 'hora' ? d.metodo : null
+    if (!visit || !method) return null
+    const piece = typeof d?.pieza === 'string' && AD_PIECE_RE.test(d.pieza) ? d.pieza : null
+    return { visit, piece, method }
+  } catch {
+    return null
+  }
+}

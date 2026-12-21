@@ -1,6 +1,6 @@
 // Rumbo (RUMBO.md, cambio 22): what the CRM asks the platform about a web visit.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { fetchVisitData, fetchVisitPiece } from './visit-data'
+import { fetchVisitByTouch, fetchVisitData, fetchVisitPiece } from './visit-data'
 
 const answer = (body: unknown, status = 200) =>
   (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
@@ -35,5 +35,16 @@ describe('visit data from the platform', () => {
   it('the Conversions API data is unchanged by the piece', async () => {
     const d = await fetchVisitData('abcdefgh23', answer({ fbc: 'fb.1.1.abc', fbp: 'fb.1.1.2', ip: '1.2.3.4', agente: 'A', pieza: 'prope-reel' }))
     expect(d).toEqual({ fbc: 'fb.1.1.abc', fbp: 'fb.1.1.2', ip: '1.2.3.4', userAgent: 'A' })
+  })
+
+  it('the tap lookup sends the text and accepts only a well-formed answer', async () => {
+    const sent: string[] = []
+    const spy = (async (_u: string, init: RequestInit) => { sent.push(String(init.body)); return new Response(JSON.stringify({ visita: 'abcdefgh23', pieza: 'ucab-reel', metodo: 'saludo' })) }) as unknown as typeof fetch
+    expect(await fetchVisitByTouch('Hola! Quiero (vi la web por un anuncio)', spy)).toEqual({ visit: 'abcdefgh23', piece: 'ucab-reel', method: 'saludo' })
+    expect(JSON.parse(sent[0]).texto).toBe('Hola! Quiero (vi la web por un anuncio)')
+    expect(await fetchVisitByTouch('x', answer({}))).toBeNull()
+    expect(await fetchVisitByTouch('x', answer({ visita: 'NOPE', metodo: 'hora' }))).toBeNull()
+    expect(await fetchVisitByTouch('x', answer({ visita: 'abcdefgh23', metodo: 'adivinado' }))).toBeNull()
+    expect(await fetchVisitByTouch('x', (async () => { throw new Error('down') }) as unknown as typeof fetch)).toBeNull()
   })
 })

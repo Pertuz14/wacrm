@@ -195,6 +195,38 @@ describe('recordLeadSource', () => {
     }
   })
 
+  // Rumbo (RUMBO.md, cambio 33): the phone stripped the invisible mark → the platform finds the tap
+  it('an ad message without the mark recovers the visit from its WhatsApp tap', async () => {
+    const { db, inserts } = fakeDb([])
+    const asked: string[] = []
+    const text = 'Buenas, quiero\u00a0la preparación (vi la web por un anuncio)'
+    await recordLeadSource(db, { ...args, text }, {
+      visitByTouch: async (t) => { asked.push(t); return { visit: 'abcdefgh23', piece: 'ucab-reel', method: 'espacios' } },
+      visitPiece: async () => { throw new Error('must not ask the piece again') },
+    })
+    expect(asked).toEqual([text])
+    expect(inserts[0]).toMatchObject({ row: { source: 'anuncio_meta', visit_code: 'abcdefgh23', ad_piece: 'ucab-reel' } })
+  })
+
+  it('a marked ad message never asks for the tap; no tap found keeps the origin without a code', async () => {
+    let asked = 0
+    const marked = fakeDb([])
+    await recordLeadSource(marked.db, { ...args, text: `Quiero${encodeMark('abcdefgh23', 'visit')} (vi la web por un anuncio)` }, {
+      visitByTouch: async () => { asked++; return null }, visitPiece: async () => 'prope-reel',
+    })
+    expect(asked).toBe(0)
+    const lost = fakeDb([])
+    await recordLeadSource(lost.db, { ...args, text: 'Quiero algo (vi la web por un anuncio)' }, { visitByTouch: async () => null })
+    expect(lost.inserts[0].row).toMatchObject({ source: 'anuncio_meta' })
+    expect(lost.inserts[0].row).not.toHaveProperty('visit_code')
+  })
+
+  it('a Click-to-WhatsApp ad keeps its ad id as the piece (ready for direct ads)', async () => {
+    const { db, inserts } = fakeDb([])
+    await recordLeadSource(db, { ...args, text: '¿Cuánto cuesta?', waReferral: { source_type: 'ad', source_id: '120254530774950248', source_url: 'https://www.instagram.com/p/x', ctwa_clid: 'clid-1' } as never })
+    expect(inserts[0]).toMatchObject({ row: { source: 'anuncio_instagram', ad_id: '120254530774950248', ad_piece: '120254530774950248', click_id: 'clid-1' } })
+  })
+
   it('a plain web visit does not ask for a piece', async () => {
     const { db, inserts } = fakeDb([])
     let asked = 0
