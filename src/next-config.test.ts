@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { getPathMatch } from "next/dist/shared/lib/router/utils/path-match";
-import nextConfig from "../next.config";
+import type { NextConfig } from "next";
+import * as configModule from "../next.config";
+
+// Rumbo (RUMBO.md, cambio 33): sin import por defecto, para que la compilación de Hostinger
+// (que el 21-dic dejó de ver el «export default» de next.config) no falle por este archivo de pruebas.
+const nextConfig = (configModule as unknown as { default: NextConfig }).default;
 
 async function cacheControlFor(pathname: string) {
   const rules = (await nextConfig.headers?.()) ?? [];
