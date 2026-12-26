@@ -83,9 +83,12 @@ export async function previewRegistration(
 /** Ask the platform to register an approved alert (it pulls the data itself). */
 export async function requestRegistration(id: string): Promise<void> {
   try {
+    // Rumbo (RUMBO.md, cambio 34): la plataforma ahora exige la clave compartida también en este endpoint (auditoría de
+    // seguridad del 26-dic, hallazgo B1). Es la misma que ya usa previewRegistration; sin ella responde 401.
+    const key = process.env.RUMBO_CHECKOUT_SECRET?.trim()
     await fetch(`${platformUrl()}/api/crm/alertas-pago/${encodeURIComponent(id)}/registrar`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
       body: '{}',
       signal: AbortSignal.timeout(60_000),
     })

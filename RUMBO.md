@@ -344,6 +344,11 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 
 **Compilación en Hostinger (21-dic):** la primera subida falló al revisar tipos en `src/next-config.test.ts` (archivo del proyecto original): Hostinger dejó de ver el `export default` de `next.config`, aunque en local y el 16-dic compilaba. Se cambió solo esa prueba: lee la configuración con `import * as` y la tipa como `NextConfig`; las 10 pruebas siguen pasando.
 
+### 34. El endpoint de registrar el aviso aprobado pide la clave compartida (26-dic-2026, sin migración)
+- **Por qué:** auditoría de seguridad del 26-dic (hallazgo B1): `POST {plataforma}/api/crm/alertas-pago/:id/registrar` era el único endpoint de este archivo sin la clave `RUMBO_CHECKOUT_SECRET` que sí piden sus hermanos. No era explotable (la puerta real es `claim` contra wacrm con la clave de la plataforma, y solo avisos que Gabriel aprobó en Telegram), pero se cierra por consistencia y defensa en profundidad.
+- **Qué hace:** `requestRegistration` (`src/lib/ai/payment-alerts.ts`) ahora manda `Authorization: Bearer ${RUMBO_CHECKOUT_SECRET}`, igual que `previewRegistration`. Sin la clave, la plataforma responde 401.
+- **Orden al publicar:** primero el CRM (empieza a mandar la clave; la plataforma todavía la ignora, sin ventana rota) y después la plataforma (ya la exige). Necesita `RUMBO_CHECKOUT_SECRET` en el CRM, que ya está (lo usan vista-previa y meta-toque).
+
 ### Pruebas
 `npx vitest run src/lib/rumbo` (las de `src/lib/rumbo`) y la suite completa `npm test`. `npx tsc --noEmit` sin errores.
 
