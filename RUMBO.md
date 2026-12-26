@@ -230,8 +230,8 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
   agota la memoria). Llega solo por `@eslint/eslintrc` (desarrollo; el CRM no lee YAML de afuera). El override
   `js-yaml` pasa de `^4.3.2` a `^4.3.3`. `npm audit` en 0.
 - **26-dic-2026:** Hostinger marcó `es-toolkit` 1.47.0 (GHSA-mc5p-3gj7-h877, alta: `template` de `compat` puede ejecutar
-  código si alguien de afuera controla sus opciones). Llega solo por `recharts` (las gráficas), que no usa `template`: no era
-  explotable aquí. Override `"es-toolkit": "^1.53.1"` (queda en 1.54.0). También `next-intl` 4.17.3 → 4.17.5 (3 avisos medios del
+  código si alguien de afuera controla sus opciones). Llega solo por `recharts` (las gráficas), que no usa `template`.
+  Sí usa `omit`, afectada por otro de sus avisos (GHSA-hmqc-2jxx-4392, media), que solo sirve si alguien de afuera elige las claves. Override `"es-toolkit": "^1.53.1"` (queda en 1.54.0). También `next-intl` 4.17.3 → 4.17.5 (3 avisos medios del
   proxy) y `flatted` → 3.6.1 (solo por eslint; el fallo es de su versión en Go). `npm audit` no ve todos: la lista completa
   es la de Hostinger. `npm audit` en 0.
 
