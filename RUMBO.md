@@ -229,6 +229,11 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 - **9-dic-2026:** Hostinger marcó `js-yaml` 4.3.2 (GHSA-2xrw-5p2q-h55j, alta: un YAML con alias repetidos en claves
   agota la memoria). Llega solo por `@eslint/eslintrc` (desarrollo; el CRM no lee YAML de afuera). El override
   `js-yaml` pasa de `^4.3.2` a `^4.3.3`. `npm audit` en 0.
+- **26-dic-2026:** Hostinger marcó `es-toolkit` 1.47.0 (GHSA-mc5p-3gj7-h877, alta: `template` de `compat` puede ejecutar
+  código si alguien de afuera controla sus opciones). Llega solo por `recharts` (las gráficas), que no usa `template`: no era
+  explotable aquí. Override `"es-toolkit": "^1.53.1"` (queda en 1.54.0). También `next-intl` 4.17.3 → 4.17.5 (3 avisos medios del
+  proxy) y `flatted` → 3.6.1 (solo por eslint; el fallo es de su versión en Go). `npm audit` no ve todos: la lista completa
+  es la de Hostinger. `npm audit` en 0.
 
 ### 22. La pieza del anuncio en el origen del contacto (4-dic-2026, migración 078)
 - **Por qué:** Gabriel quiere saber qué pieza de cada anuncio trae a cada persona. Los anuncios de Meta que llevan a la
@@ -346,7 +351,7 @@ Manual completo: `web/simadi/docs/cierre-whatsapp.md` (en el repositorio de la p
 
 ### 34. El endpoint de registrar el aviso aprobado pide la clave compartida (26-dic-2026, sin migración)
 - **Por qué:** auditoría de seguridad del 26-dic (hallazgo B1): `POST {plataforma}/api/crm/alertas-pago/:id/registrar` era el único endpoint de este archivo sin la clave `RUMBO_CHECKOUT_SECRET` que sí piden sus hermanos. No era explotable (la puerta real es `claim` contra wacrm con la clave de la plataforma, y solo avisos que Gabriel aprobó en Telegram), pero se cierra por consistencia y defensa en profundidad.
-- **Qué hace:** `requestRegistration` (`src/lib/ai/payment-alerts.ts`) ahora manda `Authorization: Bearer ${RUMBO_CHECKOUT_SECRET}`, igual que `previewRegistration`. Sin la clave, la plataforma responde 401.
+- **Qué hace:** `requestRegistration` (`src/lib/ai/payment-alerts.ts`) ahora manda `Authorization: Bearer ${RUMBO_CHECKOUT_SECRET}`, igual que `previewRegistration`. Sin la clave, la plataforma responde 401 y Telegram avisa que no se registró, con el botón para reintentar. Prueba: `src/lib/rumbo/registro-clave.test.ts`.
 - **Orden al publicar:** primero el CRM (empieza a mandar la clave; la plataforma todavía la ignora, sin ventana rota) y después la plataforma (ya la exige). Necesita `RUMBO_CHECKOUT_SECRET` en el CRM, que ya está (lo usan vista-previa y meta-toque).
 
 ### Pruebas
